@@ -8,13 +8,11 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
 import com.v2ray.ang.core.CoreNativeManager
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -25,7 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 import libv2ray.CoreCallbackHandler
 import libv2ray.Libv2ray
 import okhttp3.MediaType.Companion.toMediaType
@@ -40,12 +38,20 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 object RealSpeedtestUtil {
+    data class SpeedMetrics(
+        val dlMbps: Double,
+        val ulMbps: Double
+    ) {
+        val totalMbps: Double
+            get() = dlMbps + ulMbps
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _resultsFlow = MutableStateFlow<Map<String, String>>(emptyMap())
     val resultsFlow: StateFlow<Map<String, String>> = _resultsFlow.asStateFlow()
 
-    private const val DL_BYTES = 2_000_000L
-    private const val UL_BYTES = 262_144L
+    private const val DL_BYTES = 1_048_576L
+    private const val UL_BYTES = 524_288L
     private const val STALL_TIMEOUT_MS = 8000L
 
     private val dlRegex = Regex("DL:\\s*(\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE)
@@ -60,7 +66,8 @@ object RealSpeedtestUtil {
         if (statusText.startsWith("FAILED", ignoreCase = true) ||
             statusText.contains("Stalled", ignoreCase = true) ||
             statusText.contains("Starting", ignoreCase = true) ||
-            statusText.contains("Testing", ignoreCase = true)
+            statusText.contains("Testing", ignoreCase = true) ||
+            statusText.contains("Queued", ignoreCase = true)
         ) {
             return false
         }
@@ -75,96 +82,109 @@ object RealSpeedtestUtil {
         }
     }
 
-    fun testBatchAsync(context: Context, guids: List<String>, concurrency: Int = 3) {
+    fun testBatchAsync(context: Context, guids: List<String>, concurrency: Int = 1) {
         if (guids.isEmpty()) return
+        val appContext = context.applicationContext
+        val effectiveConcurrency = concurrency.coerceAtLeast(1)
         scope.launch {
-            val semaphore = Semaphore(concurrency)
-            guids.map { guid ->
-                async {
-                    semaphore.withPermit {
-                        runRealSpeedTest(context.applicationContext, guid)
-                    }
+            if (effectiveConcurrency == 1) {
+                for (guid in guids) {
+                    currentCoroutineContext().ensureActive()
+                    runRealSpeedTest(appContext, guid)
                 }
-            }.awaitAll()
+            } else {
+                val semaphore = Semaphore(effectiveConcurrency)
+                guids.map { guid ->
+                    async {
+                        semaphore.withPermit {
+                            runRealSpeedTest(appContext, guid)
+                        }
+                    }
+                }.awaitAll()
+            }
         }
     }
 
-    suspend fun testGroupFirstWin(
+    /**
+     * Tests all configs in the group sequentially (default concurrency = 1) from top to bottom
+     * without parallel bandwidth contention, waits for every config to finish, and returns the
+     * GUID of the config with the highest combined download and upload speed (DL > 0 and UL > 0).
+     */
+    suspend fun testGroupBestResult(
         context: Context,
         guids: List<String>,
-        concurrency: Int = 3,
-        timeoutMs: Long = 35_000L
+        concurrency: Int = 1
     ): String? {
         if (guids.isEmpty()) return null
         val appContext = context.applicationContext
+        val effectiveConcurrency = concurrency.coerceAtLeast(1)
         val previousResults = _resultsFlow.value
         val finishedGuids = ConcurrentHashMap.newKeySet<String>()
-        val winnerDeferred = CompletableDeferred<String?>()
+        val validMetrics = ConcurrentHashMap<String, SpeedMetrics>()
 
-        guids.forEach { updateResult(it, "Testing...") }
+        guids.forEach { updateResult(it, "Queued...") }
 
-        val winner = coroutineScope {
-            val semaphore = Semaphore(concurrency.coerceAtLeast(1))
-            val jobs = guids.map { guid ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        runRealSpeedTest(appContext, guid) { statusText ->
-                            if (isGoodRealSpeedResult(statusText)) {
-                                finishedGuids.add(guid)
-                                winnerDeferred.complete(guid)
-                            } else if (
-                                statusText.startsWith("FAILED", ignoreCase = true) ||
-                                statusText.contains("Stalled", ignoreCase = true)
-                            ) {
-                                finishedGuids.add(guid)
+        try {
+            withContext(Dispatchers.IO) {
+                if (effectiveConcurrency == 1) {
+                    for (guid in guids) {
+                        currentCoroutineContext().ensureActive()
+                        val metrics = runRealSpeedTest(appContext, guid)
+                        finishedGuids.add(guid)
+                        if (metrics != null && metrics.dlMbps > 0.0 && metrics.ulMbps > 0.0) {
+                            validMetrics[guid] = metrics
+                        }
+                    }
+                } else {
+                    coroutineScope {
+                        val semaphore = Semaphore(effectiveConcurrency)
+                        guids.map { guid ->
+                            async(Dispatchers.IO) {
+                                semaphore.withPermit {
+                                    val metrics = runRealSpeedTest(appContext, guid)
+                                    finishedGuids.add(guid)
+                                    if (metrics != null && metrics.dlMbps > 0.0 && metrics.ulMbps > 0.0) {
+                                        validMetrics[guid] = metrics
+                                    }
+                                }
                             }
+                        }.awaitAll()
+                    }
+                }
+            }
+        } finally {
+            _resultsFlow.update { current ->
+                val mutable = current.toMutableMap()
+                guids.forEach { guid ->
+                    if (!finishedGuids.contains(guid)) {
+                        val prev = previousResults[guid]
+                        if (prev != null) {
+                            mutable[guid] = prev
+                        } else {
+                            mutable.remove(guid)
                         }
                     }
                 }
+                mutable
             }
-
-            val allWatcher = launch(Dispatchers.IO) {
-                try {
-                    jobs.awaitAll()
-                } finally {
-                    if (!winnerDeferred.isCompleted) {
-                        winnerDeferred.complete(null)
-                    }
-                }
-            }
-
-            val result = withTimeoutOrNull(timeoutMs) {
-                winnerDeferred.await()
-            }
-
-            jobs.forEach { it.cancel() }
-            allWatcher.cancelAndJoin()
-            result
         }
 
-        _resultsFlow.update { current ->
-            val mutable = current.toMutableMap()
-            guids.forEach { guid ->
-                if (!finishedGuids.contains(guid)) {
-                    val prev = previousResults[guid]
-                    if (prev != null) {
-                        mutable[guid] = prev
-                    } else {
-                        mutable.remove(guid)
-                    }
-                }
-            }
-            mutable
-        }
-
-        return winner
+        // Select the config with the highest combined DL + UL speed among all valid results.
+        return guids
+            .mapNotNull { guid -> validMetrics[guid]?.let { guid to it } }
+            .maxWithOrNull(
+                compareBy<Pair<String, SpeedMetrics>> { it.second.totalMbps }
+                    .thenBy { it.second.dlMbps }
+                    .thenBy { it.second.ulMbps }
+            )
+            ?.first
     }
 
     suspend fun runRealSpeedTest(
         context: Context,
         guid: String,
         onStatusUpdate: ((String) -> Unit)? = null
-    ) {
+    ): SpeedMetrics? {
         fun emit(text: String) {
             updateResult(guid, text)
             onStatusUpdate?.invoke(text)
@@ -178,7 +198,7 @@ object RealSpeedtestUtil {
             val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
             if (!configResult.status || configResult.content.isBlank()) {
                 emit("FAILED: Invalid config")
-                return
+                return null
             }
 
             val socksPort = Utils.findRandomFreePort()
@@ -220,28 +240,30 @@ object RealSpeedtestUtil {
             currentCoroutineContext().ensureActive()
             emit("Testing DL...")
             val dlMbps = measureDownload(client)
-            if (dlMbps < 0.0) {
+            if (dlMbps <= 0.0) {
                 emit("FAILED: DL Stalled/Timeout")
-                return
+                return null
             }
 
             currentCoroutineContext().ensureActive()
             val dlFormatted = String.format(java.util.Locale.US, "%.2f", dlMbps)
             emit("DL: $dlFormatted Mbps | Testing UL...")
             val ulMbps = measureUpload(client)
-            if (ulMbps < 0.0) {
+            if (ulMbps <= 0.0) {
                 emit("FAILED: UL Stalled")
-                return
+                return null
             }
 
             val ulFormatted = String.format(java.util.Locale.US, "%.2f", ulMbps)
             emit("DL: $dlFormatted Mbps | UL: $ulFormatted Mbps")
+            return SpeedMetrics(dlMbps = dlMbps, ulMbps = ulMbps)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "RealSpeedtest failed for $guid", e)
             val msg = e.message?.take(28) ?: "Connection error"
             emit("FAILED: $msg")
+            return null
         } finally {
             try {
                 if (controller?.isRunning == true) {

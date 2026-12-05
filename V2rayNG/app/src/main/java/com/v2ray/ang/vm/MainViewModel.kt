@@ -386,7 +386,7 @@ class MainViewModel(
             MainAction.TestRealAllServers -> testAllRealPing()
             MainAction.TestRealSpeedAllServers -> {
                 val guids = currentServers().map { it.guid }
-                RealSpeedtestUtil.testBatchAsync(app, guids)
+                RealSpeedtestUtil.testBatchAsync(app, guids, concurrency = 1)
             }
             is MainAction.TestRealSpeedServer -> RealSpeedtestUtil.testSingleAsync(app, action.guid)
             is MainAction.ToggleGroupExpand -> toggleGroupExpand(action.groupName)
@@ -1070,10 +1070,10 @@ class MainViewModel(
                 state.copy(groupStatusMap = state.groupStatusMap + (groupName to "Testing..."))
             }
 
-            val winnerGuid = RealSpeedtestUtil.testGroupFirstWin(
+            val winnerGuid = RealSpeedtestUtil.testGroupBestResult(
                 context = app,
                 guids = guids,
-                concurrency = minOf(guids.size, 3)
+                concurrency = 1
             )
 
             if (winnerGuid == null) {
