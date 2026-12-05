@@ -50,10 +50,24 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            mkdir -p ~/.android
-            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::DEBUG_KEYSTORE_BASE64 secret is empty! Refusing to build with an ephemeral random debug keystore."
+            exit 1
           fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$HOME/.android/debug.keystore"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            echo "::error::Decoded debug.keystore is empty or invalid."
+            exit 1
+          fi
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+          KEYSTORE_SHA256=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android 2>/dev/null | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          if [ -z "$KEYSTORE_SHA256" ]; then
+            echo "::error::Could not read certificate from debug.keystore with default debug password (android). Make sure DEBUG_KEYSTORE_BASE64 is a valid Android debug keystore (alias: androiddebugkey, storepass/keypass: android)."
+            exit 1
+          fi
+          echo "EXPECTED_APK_SHA256=$KEYSTORE_SHA256" >> "$GITHUB_ENV"
+          echo "Restored debug.keystore successfully (SHA-256: $KEYSTORE_SHA256)"
 
       - name: Configure Android SDK, NDK and libhevtun
         run: |
@@ -73,6 +87,10 @@ jobs:
             sed -i "10i\\    ndkVersion = \"$NDK_VER\"" "$APP_GRADLE"
           fi
           sed -i 's/applicationId = "com.v2ray.ang"/applicationId = "com.v2ray.ang.odin"/g' "$APP_GRADLE"
+          if ! grep -q 'applicationId = "com.v2ray.ang.odin"' "$APP_GRADLE"; then
+            echo "::error::Failed to patch applicationId to com.v2ray.ang.odin in $APP_GRADLE"
+            exit 1
+          fi
           STRINGS_FILE="$GITHUB_WORKSPACE/base-repo/V2rayNG/app/src/main/res/values/strings.xml"
           sed -i 's/<string name="app_name">v2rayNG<\/string>/<string name="app_name">Odin v2rayNG<\/string>/g' "$STRINGS_FILE"
           if [ -f "$GITHUB_WORKSPACE/base-repo/compile-hevtun.sh" ]; then
@@ -98,6 +116,22 @@ jobs:
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           chmod +x gradlew
           ./gradlew assemblePlaystoreDebug --stacktrace
+
+      - name: Verify APK metadata and signing certificate
+        run: |
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools"/* | sort -V | tail -n 1)
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+          AAPT2="$BUILD_TOOLS_DIR/aapt2"
+          for apk in base-repo/V2rayNG/app/build/outputs/apk/playstore/debug/*.apk; do
+            echo "=== Checking $apk ==="
+            "$AAPT2" dump badging "$apk" | grep -E '^package:'
+            APK_SHA256=$("$APKSIGNER" verify --print-certs "$apk" | grep -m1 'certificate SHA-256 digest:' | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')
+            echo "APK SHA-256: $APK_SHA256"
+            if [ "$APK_SHA256" != "$EXPECTED_APK_SHA256" ]; then
+              echo "::error::APK signature mismatch! Expected $EXPECTED_APK_SHA256 from DEBUG_KEYSTORE_BASE64, got $APK_SHA256"
+              exit 1
+            fi
+          done
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
