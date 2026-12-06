@@ -192,21 +192,19 @@ object UpdateCheckerManager {
 
     private fun resolveDownloadUrl(manifest: OdinUpdateManifest, supportedAbis: List<String>): String? {
         val apksMap = manifest.apks.orEmpty()
-        var chosen: String? = null
-
-        for (abi in supportedAbis) {
-            val match = apksMap.entries.firstOrNull { it.key.equals(abi, ignoreCase = true) }?.value
-            if (!match.isNullOrBlank()) {
-                chosen = match
-                break
-            }
-        }
+        var chosen: String? = manifest.downloadUrl?.takeIf { it.isNotBlank() }
 
         if (chosen.isNullOrBlank()) {
             chosen = apksMap.entries.firstOrNull { it.key.equals("universal", ignoreCase = true) }?.value
         }
         if (chosen.isNullOrBlank()) {
-            chosen = manifest.downloadUrl
+            for (abi in supportedAbis) {
+                val match = apksMap.entries.firstOrNull { it.key.equals(abi, ignoreCase = true) }?.value
+                if (!match.isNullOrBlank()) {
+                    chosen = match
+                    break
+                }
+            }
         }
         if (chosen.isNullOrBlank()) {
             chosen = apksMap.values.firstOrNull { it.isNotBlank() }

@@ -162,7 +162,21 @@ jobs:
           rm -rf "$OUT_DIR"
           mkdir -p "$OUT_DIR"
 
+          UNIVERSAL_APK=""
           for apk in base-repo/V2rayNG/app/build/outputs/apk/playstore/debug/*.apk; do
+            BASE_NAME=$(basename "$apk")
+            case "$BASE_NAME" in
+              *universal*) UNIVERSAL_APK="$apk" ;;
+            esac
+          done
+
+          if [ -n "$UNIVERSAL_APK" ]; then
+            APKS_TO_VERIFY=("$UNIVERSAL_APK")
+          else
+            APKS_TO_VERIFY=(base-repo/V2rayNG/app/build/outputs/apk/playstore/debug/*.apk)
+          fi
+
+          for apk in "${APKS_TO_VERIFY[@]}"; do
             echo "=== Checking $apk ==="
             "$AAPT2" dump badging "$apk" | grep -E '^package:'
             APK_SHA256=$("$APKSIGNER" verify --print-certs "$apk" | grep -m1 'certificate SHA-256 digest:' | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')
@@ -175,6 +189,7 @@ jobs:
             BASE_NAME=$(basename "$apk")
             ABI="universal"
             case "$BASE_NAME" in
+              *universal*) ABI="universal" ;;
               *arm64-v8a*) ABI="arm64-v8a" ;;
               *armeabi-v7a*) ABI="armeabi-v7a" ;;
               *x86_64*) ABI="x86_64" ;;
@@ -187,24 +202,13 @@ jobs:
           import json, os, sys
 
           out_dir, version_name, version_code = sys.argv[1], sys.argv[2], int(sys.argv[3])
-          apks = {}
-          for fname in sorted(os.listdir(out_dir)):
-              if not fname.endswith(".apk"):
-                  continue
-              abi = "universal"
-              for candidate in ("arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal"):
-                  if f"-{candidate}.apk" in fname:
-                      abi = candidate
-                      break
-              apks[abi] = fname
-
-          default_apk = apks.get("universal") or apks.get("arm64-v8a") or next(iter(apks.values()), "")
+          apk_files = sorted(f for f in os.listdir(out_dir) if f.endswith(".apk"))
+          universal_apk = next((f for f in apk_files if "-universal.apk" in f), apk_files[0] if apk_files else "")
           manifest = {
               "version": version_name,
               "versionCode": version_code,
               "notes": f"نسخه جدید {version_name} Odin v2rayNG آماده دانلود است.",
-              "apks": apks,
-              "downloadUrl": default_apk,
+              "downloadUrl": universal_apk,
           }
           with open(os.path.join(out_dir, "update.json"), "w", encoding="utf-8") as f:
               json.dump(manifest, f, ensure_ascii=False, indent=2)
