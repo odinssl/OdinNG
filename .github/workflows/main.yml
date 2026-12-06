@@ -36,6 +36,12 @@ jobs:
 
       - name: Overlay custom files onto base repository
         run: |
+          if [ -d custom-repo/V2rayNG/app/src/main/java ]; then
+            rm -rf base-repo/V2rayNG/app/src/main/java base-repo/V2rayNG/app/src/main/kotlin
+          fi
+          if [ -d custom-repo/V2rayNG/app/src/test/java ]; then
+            rm -rf base-repo/V2rayNG/app/src/test/java base-repo/V2rayNG/app/src/test/kotlin
+          fi
           cp -rf custom-repo/V2rayNG/* base-repo/V2rayNG/
           find "$GITHUB_WORKSPACE/base-repo/V2rayNG/app/src/main/java/com/v2ray/ang/ui/tv" -name "*.kt" -exec sed -i 's/private fun TvDialogButton/internal fun TvDialogButton/g' {} +
           ls -la base-repo/V2rayNG/app/build.gradle.kts
