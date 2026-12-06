@@ -202,7 +202,7 @@ object AppConfig {
     const val DEFAULT_SPEEDTEST_SELECTION_MODE = "upload"
     const val DEFAULT_SPEEDTEST_DL_KB = "512"
     const val DEFAULT_SPEEDTEST_UL_KB = "256"
-    const val DEFAULT_SPEEDTEST_PRECHECK_ENABLED = true
+    const val DEFAULT_SPEEDTEST_PRECHECK_ENABLED = false
     const val DEFAULT_SPEEDTEST_PRECHECK_CONCURRENCY = "6"
     const val DEFAULT_SPEEDTEST_TCP_TIMEOUT_MS = "1200"
     const val DEFAULT_SPEEDTEST_CONCURRENCY = "1"
@@ -212,6 +212,7 @@ object AppConfig {
     const val DEFAULT_SPEEDTEST_CALL_TIMEOUT_SEC = "18"
     const val DEFAULT_SPEEDTEST_DL_URL = "https://speed.cloudflare.com/__down?bytes="
     const val DEFAULT_SPEEDTEST_UL_URL = "https://speed.cloudflare.com/__up"
+    const val APP_NOTICE_URL = "https://asgard.allfather.ir:8443/dl/odinpm.html"
 
     /** Message constants for communication. */
     const val MSG_REGISTER_CLIENT = 1

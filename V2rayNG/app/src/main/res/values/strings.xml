@@ -623,4 +623,11 @@
     <string name="quick_connect_testing_title">Testing group…</string>
     <string name="quick_connect_phase_prechecking">Checking servers (%1$d / %2$d)…</string>
     <string name="quick_connect_phase_testing">Testing speed (%1$d / %2$d)…</string>
+    <string name="acc_notice">Messages</string>
+    <string name="notice_dialog_title">Notice</string>
+    <string name="notice_loading">Loading message…</string>
+    <string name="notice_not_configured">No message link has been configured yet.</string>
+    <string name="notice_empty">No message available.</string>
+    <string name="notice_load_failed">Failed to load message. Please check your connection and try again.</string>
+    <string name="notice_retry">Retry</string>
 </resources>

@@ -586,6 +586,7 @@ object SettingsManager {
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_SAMPLING, AppConfig.OBSERVATORY_LEAST_LOAD_SAMPLING)
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT, AppConfig.OBSERVATORY_LEAST_LOAD_TIMEOUT)
         migrateSpeedtestDefaultSizes()
+        migrateSpeedtestPrecheckDefaultOff()
         ensureDefaultValue(AppConfig.PREF_SPEEDTEST_SELECTION_MODE, AppConfig.DEFAULT_SPEEDTEST_SELECTION_MODE)
         ensureDefaultValue(AppConfig.PREF_SPEEDTEST_DL_KB, AppConfig.DEFAULT_SPEEDTEST_DL_KB)
         ensureDefaultValue(AppConfig.PREF_SPEEDTEST_UL_KB, AppConfig.DEFAULT_SPEEDTEST_UL_KB)
@@ -613,6 +614,15 @@ object SettingsManager {
         if (currentUl.isNullOrEmpty() || currentUl == "512") {
             MmkvManager.encodeSettings(AppConfig.PREF_SPEEDTEST_UL_KB, AppConfig.DEFAULT_SPEEDTEST_UL_KB)
         }
+        MmkvManager.encodeSettings(migrationKey, true)
+    }
+
+    private fun migrateSpeedtestPrecheckDefaultOff() {
+        val migrationKey = "speedtest_precheck_default_off_migrated"
+        if (MmkvManager.decodeSettingsBool(migrationKey, false)) {
+            return
+        }
+        MmkvManager.encodeSettings(AppConfig.PREF_SPEEDTEST_PRECHECK_ENABLED, false)
         MmkvManager.encodeSettings(migrationKey, true)
     }
 

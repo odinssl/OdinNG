@@ -69,6 +69,7 @@ fun MainScreen(
         mutableStateOf<ServerDeleteTarget?>(null)
     }
     var showUpdateSubDialog by remember { mutableStateOf(false) }
+    var showNoticeDialog by remember { mutableStateOf(false) }
 
     var shareTarget by remember { mutableStateOf<Triple<String, ProfileItem, Boolean>?>(null) }
     val removeServer: (String, String) -> Unit = { guid, profileName ->
@@ -147,6 +148,12 @@ fun MainScreen(
         )
     }
 
+    if (showNoticeDialog) {
+        NoticeMessageDialog(
+            onDismiss = { showNoticeDialog = false }
+        )
+    }
+
     uiState.quickConnectTest?.let { quickConnectState ->
         QuickConnectTestingDialog(
             state = quickConnectState,
@@ -195,7 +202,8 @@ fun MainScreen(
                             MainMoreMenuAction.TestAllRealSpeed -> onAction(MainAction.TestRealSpeedAllServers)
                             MainMoreMenuAction.UpdateSubscriptions -> showUpdateSubDialog = true
                         }
-                    }
+                    },
+                    onNoticeClick = { showNoticeDialog = true }
                 )
             },
             floatingActionButton = {},
