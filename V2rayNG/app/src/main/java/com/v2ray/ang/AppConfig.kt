@@ -200,8 +200,8 @@ object AppConfig {
     const val DEFAULT_HEV_TUNNEL_LOGLEVEL = "warn"
     const val DEFAULT_MUX_XUDP_CONCURRENCY = "8"
     const val DEFAULT_SPEEDTEST_SELECTION_MODE = "upload"
-    const val DEFAULT_SPEEDTEST_DL_KB = "1024"
-    const val DEFAULT_SPEEDTEST_UL_KB = "512"
+    const val DEFAULT_SPEEDTEST_DL_KB = "512"
+    const val DEFAULT_SPEEDTEST_UL_KB = "256"
     const val DEFAULT_SPEEDTEST_PRECHECK_ENABLED = true
     const val DEFAULT_SPEEDTEST_PRECHECK_CONCURRENCY = "6"
     const val DEFAULT_SPEEDTEST_TCP_TIMEOUT_MS = "1200"
