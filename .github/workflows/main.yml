@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (e.g. v2.4.3-odin.1)'
-        required: true
-        default: 'v2.4.3-odin.1'
+        description: 'Release tag (leave empty to auto-use v<version>)'
+        required: false
+        default: ''
+      release_notes:
+        description: 'Optional release notes (Persian/English)'
+        required: false
+        default: ''
   push:
     branches:
       - master
@@ -202,12 +206,14 @@ jobs:
           import json, os, sys
 
           out_dir, version_name, version_code = sys.argv[1], sys.argv[2], int(sys.argv[3])
+          custom_notes = os.environ.get("CUSTOM_RELEASE_NOTES", "").strip()
+          notes = custom_notes or f"نسخه جدید {version_name} Odin v2rayNG آماده دانلود است."
           apk_files = sorted(f for f in os.listdir(out_dir) if f.endswith(".apk"))
           universal_apk = next((f for f in apk_files if "-universal.apk" in f), apk_files[0] if apk_files else "")
           manifest = {
               "version": version_name,
               "versionCode": version_code,
-              "notes": f"نسخه جدید {version_name} Odin v2rayNG آماده دانلود است.",
+              "notes": notes,
               "downloadUrl": universal_apk,
           }
           with open(os.path.join(out_dir, "update.json"), "w", encoding="utf-8") as f:
@@ -216,6 +222,8 @@ jobs:
           PY
 
           ls -la "$OUT_DIR"
+        env:
+          CUSTOM_RELEASE_NOTES: ${{ inputs.release_notes }}
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
@@ -227,9 +235,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'push' && github.ref_name || inputs.tag_name }}
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || (inputs.tag_name != '' && inputs.tag_name || format('v{0}', env.ODIN_VERSION_NAME)) }}
           name: Odin v2rayNG (v${{ env.ODIN_VERSION_NAME }})
-          files: release-files/*
+          body: ${{ inputs.release_notes != '' && inputs.release_notes || format('Odin v2rayNG v{0}', env.ODIN_VERSION_NAME) }}
+          files: release-files/*.apk
           draft: false
           prerelease: false
         env:
