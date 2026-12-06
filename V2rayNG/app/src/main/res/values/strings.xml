@@ -630,4 +630,11 @@
     <string name="notice_empty">No message available.</string>
     <string name="notice_load_failed">Failed to load message. Please check your connection and try again.</string>
     <string name="notice_retry">Retry</string>
+    <string name="update_version_comparison">Installed: v%1$s  →  New: v%2$s</string>
+    <string name="update_default_notes">A newer version (v%1$s) is available to download.</string>
+    <string name="update_download_button">Download</string>
+    <string name="update_downloading_started">Downloading update… Check your notifications.</string>
+    <string name="update_notification_channel_name">App updates</string>
+    <string name="update_notification_title">New update available: v%1$s</string>
+    <string name="update_notification_body">Tap to download the latest version of Odin v2rayNG.</string>
 </resources>

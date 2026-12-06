@@ -627,4 +627,11 @@
     <string name="notice_empty">پیامی برای نمایش وجود ندارد.</string>
     <string name="notice_load_failed">دریافت پیام ناموفق بود. لطفاً اتصال اینترنت را بررسی کرده و دوباره تلاش کنید.</string>
     <string name="notice_retry">تلاش مجدد</string>
+    <string name="update_version_comparison">نسخه فعلی: v%1$s  ←  نسخه جدید: v%2$s</string>
+    <string name="update_default_notes">نسخه جدید (v%1$s) آماده دانلود است.</string>
+    <string name="update_download_button">دانلود آپدیت</string>
+    <string name="update_downloading_started">دانلود نسخه جدید شروع شد؛ پس از پایان از نوار اعلان نصب کنید.</string>
+    <string name="update_notification_channel_name">به‌روزرسانی برنامه</string>
+    <string name="update_notification_title">نسخه جدید آماده است: v%1$s</string>
+    <string name="update_notification_body">برای دانلود آخرین نسخه Odin v2rayNG ضربه بزنید.</string>
 </resources>

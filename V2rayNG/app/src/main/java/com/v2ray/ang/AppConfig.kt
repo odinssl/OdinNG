@@ -213,6 +213,10 @@ object AppConfig {
     const val DEFAULT_SPEEDTEST_DL_URL = "https://speed.cloudflare.com/__down?bytes="
     const val DEFAULT_SPEEDTEST_UL_URL = "https://speed.cloudflare.com/__up"
     const val APP_NOTICE_URL = "https://asgard.allfather.ir:8443/dl/odinpm.html"
+    const val APP_UPDATE_BASE_URL = "https://odin.allfather.ir:8443/dl/"
+    const val APP_UPDATE_JSON_URL = "https://odin.allfather.ir:8443/dl/update.json"
+    const val APP_UPDATE_CHECK_TASK_NAME = "odin_daily_update_check"
+    const val PREF_LAST_NOTIFIED_UPDATE_VERSION = "pref_last_notified_update_version"
 
     /** Message constants for communication. */
     const val MSG_REGISTER_CLIENT = 1
