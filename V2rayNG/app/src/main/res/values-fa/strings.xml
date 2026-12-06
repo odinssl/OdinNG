@@ -617,4 +617,7 @@
     <string name="title_pref_speedtest_ul_url">آدرس تست آپلود</string>
     <string name="title_pref_speedtest_reset_defaults">بازنشانی تنظیمات تست سرعت</string>
     <string name="summary_pref_speedtest_reset_defaults">برگرداندن همه حجم‌ها، تایم‌اوت‌ها و آدرس‌ها به مقادیر پیش‌فرض</string>
+    <string name="quick_connect_testing_title">در حال تست دسته‌بندی…</string>
+    <string name="quick_connect_phase_prechecking">در حال بررسی سرورها (%1$d از %2$d)…</string>
+    <string name="quick_connect_phase_testing">در حال تست سرعت (%1$d از %2$d)…</string>
 </resources>

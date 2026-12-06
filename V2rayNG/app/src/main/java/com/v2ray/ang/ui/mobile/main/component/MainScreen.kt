@@ -147,6 +147,13 @@ fun MainScreen(
         )
     }
 
+    uiState.quickConnectTest?.let { quickConnectState ->
+        QuickConnectTestingDialog(
+            state = quickConnectState,
+            onCancel = { onAction(MainAction.CancelQuickConnect) }
+        )
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {

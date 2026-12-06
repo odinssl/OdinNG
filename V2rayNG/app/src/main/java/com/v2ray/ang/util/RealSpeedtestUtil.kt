@@ -44,8 +44,14 @@ import java.net.Proxy
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 object RealSpeedtestUtil {
+    enum class GroupTestPhase {
+        PRECHECKING,
+        TESTING,
+    }
+
     data class SpeedMetrics(
         val dlMbps: Double,
         val ulMbps: Double
@@ -144,7 +150,8 @@ object RealSpeedtestUtil {
     suspend fun testGroupBestResult(
         context: Context,
         guids: List<String>,
-        concurrency: Int = SettingsManager.getSpeedtestConcurrency()
+        concurrency: Int = SettingsManager.getSpeedtestConcurrency(),
+        onProgress: ((phase: GroupTestPhase, completed: Int, total: Int) -> Unit)? = null
     ): String? {
         if (guids.isEmpty()) return null
         val appContext = context.applicationContext
@@ -160,16 +167,28 @@ object RealSpeedtestUtil {
         try {
             withContext(Dispatchers.IO) {
                 val entriesToTest = if (precheckEnabled) {
+                    val precheckCompleted = AtomicInteger(0)
+                    onProgress?.invoke(GroupTestPhase.PRECHECKING, 0, guids.size)
                     precheckAliveConfigs(
                         context = appContext,
                         guids = guids,
-                        onFailed = { failedGuid -> finishedGuids.add(failedGuid) }
+                        onFailed = { failedGuid -> finishedGuids.add(failedGuid) },
+                        onChecked = {
+                            onProgress?.invoke(
+                                GroupTestPhase.PRECHECKING,
+                                precheckCompleted.incrementAndGet(),
+                                guids.size
+                            )
+                        }
                     )
                 } else {
                     guids.map { PrecheckEntry(guid = it, configContent = null) }
                 }
 
                 if (entriesToTest.isEmpty()) return@withContext
+
+                val testedCount = AtomicInteger(0)
+                onProgress?.invoke(GroupTestPhase.TESTING, 0, entriesToTest.size)
 
                 if (effectiveConcurrency == 1) {
                     for (entry in entriesToTest) {
@@ -183,6 +202,11 @@ object RealSpeedtestUtil {
                         if (metrics != null && metrics.dlMbps > 0.0 && metrics.ulMbps > 0.0) {
                             validMetrics[entry.guid] = metrics
                         }
+                        onProgress?.invoke(
+                            GroupTestPhase.TESTING,
+                            testedCount.incrementAndGet(),
+                            entriesToTest.size
+                        )
                     }
                 } else {
                     coroutineScope {
@@ -199,6 +223,11 @@ object RealSpeedtestUtil {
                                     if (metrics != null && metrics.dlMbps > 0.0 && metrics.ulMbps > 0.0) {
                                         validMetrics[entry.guid] = metrics
                                     }
+                                    onProgress?.invoke(
+                                        GroupTestPhase.TESTING,
+                                        testedCount.incrementAndGet(),
+                                        entriesToTest.size
+                                    )
                                 }
                             }
                         }.awaitAll()
@@ -247,7 +276,8 @@ object RealSpeedtestUtil {
     private suspend fun precheckAliveConfigs(
         context: Context,
         guids: List<String>,
-        onFailed: ((String) -> Unit)? = null
+        onFailed: ((String) -> Unit)? = null,
+        onChecked: (() -> Unit)? = null
     ): List<PrecheckEntry> {
         CoreNativeManager.initCoreEnv(context)
         val testUrl = SettingsManager.getDelayTestUrl()
@@ -261,52 +291,56 @@ object RealSpeedtestUtil {
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
                         currentCoroutineContext().ensureActive()
-                        val profile = MmkvManager.decodeServerConfig(guid)
-                        if (profile == null) {
-                            updateResult(guid, "FAILED: Invalid config")
-                            onFailed?.invoke(guid)
-                            return@withPermit
-                        }
+                        try {
+                            val profile = MmkvManager.decodeServerConfig(guid)
+                            if (profile == null) {
+                                updateResult(guid, "FAILED: Invalid config")
+                                onFailed?.invoke(guid)
+                                return@withPermit
+                            }
 
-                        // Fast TCP connect probe rejects unreachable TCP servers without starting core.
-                        val canUseTcpPrecheck = !profile.configType.isComplexType() &&
-                            profile.configType != EConfigType.HYSTERIA2 &&
-                            profile.configType != EConfigType.WIREGUARD &&
-                            profile.configType != EConfigType.MASQUE &&
-                            profile.alpn?.contains("h3", ignoreCase = true) != true &&
-                            profile.server.isNotNullEmpty() &&
-                            profile.serverPort?.toIntOrNull() != null
+                            // Fast TCP connect probe rejects unreachable TCP servers without starting core.
+                            val canUseTcpPrecheck = !profile.configType.isComplexType() &&
+                                profile.configType != EConfigType.HYSTERIA2 &&
+                                profile.configType != EConfigType.WIREGUARD &&
+                                profile.configType != EConfigType.MASQUE &&
+                                profile.alpn?.contains("h3", ignoreCase = true) != true &&
+                                profile.server.isNotNullEmpty() &&
+                                profile.serverPort?.toIntOrNull() != null
 
-                        if (canUseTcpPrecheck) {
-                            val server = profile.server.orEmpty()
-                            val port = profile.serverPort.orEmpty().toInt()
-                            val tcpDelay = SpeedtestManager.socketConnectTime(server, port, tcpTimeoutMs)
-                            if (tcpDelay < 0L) {
+                            if (canUseTcpPrecheck) {
+                                val server = profile.server.orEmpty()
+                                val port = profile.serverPort.orEmpty().toInt()
+                                val tcpDelay = SpeedtestManager.socketConnectTime(server, port, tcpTimeoutMs)
+                                if (tcpDelay < 0L) {
+                                    updateResult(guid, "FAILED: Unreachable")
+                                    onFailed?.invoke(guid)
+                                    return@withPermit
+                                }
+                            }
+
+                            currentCoroutineContext().ensureActive()
+                            val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
+                            if (!configResult.status || configResult.content.isBlank()) {
+                                updateResult(guid, "FAILED: Invalid config")
+                                onFailed?.invoke(guid)
+                                return@withPermit
+                            }
+
+                            val delay = RealPingExecutionLimiter.run(profile.configType) {
+                                CoreNativeManager.measureOutboundDelay(configResult.content, testUrl)
+                            }
+                            if (delay < 0L) {
                                 updateResult(guid, "FAILED: Unreachable")
                                 onFailed?.invoke(guid)
                                 return@withPermit
                             }
-                        }
 
-                        currentCoroutineContext().ensureActive()
-                        val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
-                        if (!configResult.status || configResult.content.isBlank()) {
-                            updateResult(guid, "FAILED: Invalid config")
-                            onFailed?.invoke(guid)
-                            return@withPermit
+                            updateResult(guid, "Queued (${delay}ms)...")
+                            aliveMap[guid] = PrecheckEntry(guid = guid, configContent = configResult.content)
+                        } finally {
+                            onChecked?.invoke()
                         }
-
-                        val delay = RealPingExecutionLimiter.run(profile.configType) {
-                            CoreNativeManager.measureOutboundDelay(configResult.content, testUrl)
-                        }
-                        if (delay < 0L) {
-                            updateResult(guid, "FAILED: Unreachable")
-                            onFailed?.invoke(guid)
-                            return@withPermit
-                        }
-
-                        updateResult(guid, "Queued (${delay}ms)...")
-                        aliveMap[guid] = PrecheckEntry(guid = guid, configContent = configResult.content)
                     }
                 }
             }.awaitAll()

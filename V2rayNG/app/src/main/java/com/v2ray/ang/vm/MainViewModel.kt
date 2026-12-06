@@ -390,6 +390,7 @@ class MainViewModel(
             }
             is MainAction.TestRealSpeedServer -> RealSpeedtestUtil.testSingleAsync(app, action.guid)
             is MainAction.ToggleGroupExpand -> toggleGroupExpand(action.groupName)
+            MainAction.CancelQuickConnect -> cancelQuickConnect()
             MainAction.CancelTesting -> cancelAllPing()
             MainAction.RemoveAllServers -> removeAllServerAsync()
             MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
@@ -1055,7 +1056,25 @@ class MainViewModel(
 
     fun clearGroupStatuses() {
         quickConnectJob?.cancel()
-        _uiState.update { it.copy(groupStatusMap = emptyMap()) }
+        quickConnectJob = null
+        _uiState.update { it.copy(groupStatusMap = emptyMap(), quickConnectTest = null) }
+    }
+
+    fun cancelQuickConnect() {
+        val activeGroup = _uiState.value.quickConnectTest?.groupName
+        quickConnectJob?.cancel()
+        quickConnectJob = null
+        _uiState.update { state ->
+            val updatedStatuses = if (activeGroup != null && state.groupStatusMap[activeGroup] == "Testing...") {
+                state.groupStatusMap - activeGroup
+            } else {
+                state.groupStatusMap
+            }
+            state.copy(
+                groupStatusMap = updatedStatuses,
+                quickConnectTest = null
+            )
+        }
     }
 
     fun quickConnectGroup(
@@ -1065,36 +1084,86 @@ class MainViewModel(
     ) {
         if (guids.isEmpty()) return
         quickConnectJob?.cancel()
-        quickConnectJob = viewModelScope.launch {
-            _uiState.update { state ->
-                state.copy(groupStatusMap = state.groupStatusMap + (groupName to "Testing..."))
-            }
-
-            val winnerGuid = RealSpeedtestUtil.testGroupBestResult(
-                context = app,
-                guids = guids,
-                concurrency = SettingsManager.getSpeedtestConcurrency()
-            )
-
-            if (winnerGuid == null) {
-                _uiState.update { state ->
-                    state.copy(groupStatusMap = state.groupStatusMap + (groupName to "No working config"))
-                }
-                toastError("No working config found in $groupName")
-                return@launch
-            }
-
-            val winnerRemarks = currentServers()
-                .firstOrNull { it.guid == winnerGuid }
-                ?.profile?.remarks
-                ?: decodeServerConfig(winnerGuid)?.remarks
-                ?: ""
-
-            _uiState.update { state ->
-                state.copy(groupStatusMap = mapOf(groupName to "Connected to $winnerRemarks"))
-            }
-            onWinnerFound(winnerGuid)
+        val initialPhase = if (SettingsManager.isSpeedtestPrecheckEnabled()) {
+            com.v2ray.ang.ui.mobile.main.QuickConnectPhase.PRECHECKING
+        } else {
+            com.v2ray.ang.ui.mobile.main.QuickConnectPhase.TESTING
         }
+        val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            _uiState.update { state ->
+                state.copy(
+                    groupStatusMap = state.groupStatusMap + (groupName to "Testing..."),
+                    quickConnectTest = com.v2ray.ang.ui.mobile.main.QuickConnectTestState(
+                        groupName = groupName,
+                        phase = initialPhase,
+                        completedCount = 0,
+                        totalCount = guids.size,
+                    )
+                )
+            }
+
+            try {
+                val winnerGuid = RealSpeedtestUtil.testGroupBestResult(
+                    context = app,
+                    guids = guids,
+                    concurrency = SettingsManager.getSpeedtestConcurrency(),
+                    onProgress = { phase, completed, total ->
+                        val uiPhase = when (phase) {
+                            RealSpeedtestUtil.GroupTestPhase.PRECHECKING ->
+                                com.v2ray.ang.ui.mobile.main.QuickConnectPhase.PRECHECKING
+                            RealSpeedtestUtil.GroupTestPhase.TESTING ->
+                                com.v2ray.ang.ui.mobile.main.QuickConnectPhase.TESTING
+                        }
+                        _uiState.update { state ->
+                            val active = state.quickConnectTest
+                            if (active != null && active.groupName == groupName) {
+                                state.copy(
+                                    quickConnectTest = active.copy(
+                                        phase = uiPhase,
+                                        completedCount = completed,
+                                        totalCount = total,
+                                    )
+                                )
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                )
+
+                if (winnerGuid == null) {
+                    _uiState.update { state ->
+                        state.copy(groupStatusMap = state.groupStatusMap + (groupName to "No working config"))
+                    }
+                    toastError("No working config found in $groupName")
+                    return@launch
+                }
+
+                val winnerRemarks = currentServers()
+                    .firstOrNull { it.guid == winnerGuid }
+                    ?.profile?.remarks
+                    ?: decodeServerConfig(winnerGuid)?.remarks
+                    ?: ""
+
+                _uiState.update { state ->
+                    state.copy(groupStatusMap = mapOf(groupName to "Connected to $winnerRemarks"))
+                }
+                onWinnerFound(winnerGuid)
+            } finally {
+                if (quickConnectJob === coroutineContext[Job]) {
+                    quickConnectJob = null
+                    _uiState.update { state ->
+                        if (state.quickConnectTest?.groupName == groupName) {
+                            state.copy(quickConnectTest = null)
+                        } else {
+                            state
+                        }
+                    }
+                }
+            }
+        }
+        quickConnectJob = job
+        job.start()
     }
 
     private fun updateRunningState(running: Boolean, clearTestingText: Boolean = true) {
@@ -1115,6 +1184,7 @@ class MainViewModel(
         selectedGroupLoadJob?.cancel()
         reloadJob?.cancel()
         filterJob?.cancel()
+        quickConnectJob?.cancel()
         cancelAllPing()
         unregisterServiceReceiver()
         super.onCleared()

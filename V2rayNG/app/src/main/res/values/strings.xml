@@ -620,4 +620,7 @@
     <string name="title_pref_speedtest_ul_url">Upload test URL</string>
     <string name="title_pref_speedtest_reset_defaults">Reset speedtest settings</string>
     <string name="summary_pref_speedtest_reset_defaults">Restore all speedtest sizes, timeouts, and URLs to defaults</string>
+    <string name="quick_connect_testing_title">Testing group…</string>
+    <string name="quick_connect_phase_prechecking">Checking servers (%1$d / %2$d)…</string>
+    <string name="quick_connect_phase_testing">Testing speed (%1$d / %2$d)…</string>
 </resources>

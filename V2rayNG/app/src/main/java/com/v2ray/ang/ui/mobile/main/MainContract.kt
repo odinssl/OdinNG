@@ -17,6 +17,18 @@ sealed interface MainStatus {
     data class ConnectionTest(val result: ConnectionTestResult) : MainStatus
 }
 
+enum class QuickConnectPhase {
+    PRECHECKING,
+    TESTING,
+}
+
+data class QuickConnectTestState(
+    val groupName: String,
+    val phase: QuickConnectPhase = QuickConnectPhase.PRECHECKING,
+    val completedCount: Int = 0,
+    val totalCount: Int = 0,
+)
+
 /**
  * Main UI state
  */
@@ -33,7 +45,8 @@ data class MainUiState(
     val doubleColumnDisplay: Boolean = false,
     val shareQRCodeBitmap: Bitmap? = null,
     val expandedGroups: Set<String> = emptySet(),
-    val groupStatusMap: Map<String, String> = emptyMap()
+    val groupStatusMap: Map<String, String> = emptyMap(),
+    val quickConnectTest: QuickConnectTestState? = null
 )
 
 /**
@@ -50,6 +63,7 @@ sealed interface MainAction {
     data class TestRealSpeedServer(val guid: String) : MainAction
     data class ToggleGroupExpand(val groupName: String) : MainAction
     data class QuickConnectGroup(val groupName: String, val guids: List<String>) : MainAction
+    data object CancelQuickConnect : MainAction
     data class ConnectServer(val guid: String) : MainAction
     data object DisconnectService : MainAction
     data object CancelTesting : MainAction
