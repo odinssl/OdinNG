@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,13 +38,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.v2ray.ang.AppConfig
@@ -51,6 +62,7 @@ import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.DeleteConfirmDialog
 import com.v2ray.ang.ui.mobile.main.QuickConnectPhase
 import com.v2ray.ang.ui.mobile.main.QuickConnectTestState
+import com.v2ray.ang.util.NoticeDocument
 import com.v2ray.ang.util.NoticeFetchResult
 import com.v2ray.ang.util.NoticeHtmlFetcher
 
@@ -231,27 +243,30 @@ fun NoticeMessageDialog(
         properties = DialogProperties(
             dismissOnBackPress = true,
             dismissOnClickOutside = true,
+            usePlatformDefaultWidth = false,
         )
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(min = 280.dp, max = 420.dp)
+                .padding(horizontal = 20.dp)
+                .widthIn(min = 280.dp, max = 460.dp)
                 .testTag("notice_message_dialog"),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
-            shadowElevation = 8.dp,
+            shadowElevation = 10.dp,
         ) {
             Column(
-                modifier = Modifier.padding(top = 20.dp, start = 24.dp, end = 24.dp, bottom = 12.dp),
+                modifier = Modifier.padding(top = 20.dp, start = 20.dp, end = 20.dp, bottom = 12.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
@@ -260,7 +275,7 @@ fun NoticeMessageDialog(
                             painter = painterResource(R.drawable.ic_mail_24dp),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
@@ -272,86 +287,107 @@ fun NoticeMessageDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                Box(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 96.dp, max = 360.dp),
-                    contentAlignment = Alignment.Center,
+                        .heightIn(min = 112.dp, max = 440.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                 ) {
-                    when {
-                        isLoading -> {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(vertical = 16.dp),
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(36.dp),
-                                    strokeWidth = 3.dp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            isLoading -> {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(vertical = 20.dp),
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(36.dp),
+                                        strokeWidth = 3.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = stringResource(R.string.notice_loading),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+
+                            fetchResult is NoticeFetchResult.NotConfigured -> {
                                 Text(
-                                    text = stringResource(R.string.notice_loading),
+                                    text = stringResource(R.string.notice_not_configured),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 16.dp),
                                 )
                             }
-                        }
 
-                        fetchResult is NoticeFetchResult.NotConfigured -> {
-                            Text(
-                                text = stringResource(R.string.notice_not_configured),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 12.dp),
-                            )
-                        }
-
-                        fetchResult is NoticeFetchResult.Error -> {
-                            Text(
-                                text = stringResource(R.string.notice_load_failed),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 12.dp),
-                            )
-                        }
-
-                        fetchResult is NoticeFetchResult.Success -> {
-                            val text = (fetchResult as NoticeFetchResult.Success).text
-                            if (text.isBlank()) {
+                            fetchResult is NoticeFetchResult.Error -> {
                                 Text(
-                                    text = stringResource(R.string.notice_empty),
+                                    text = stringResource(R.string.notice_load_failed),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.colorScheme.error,
                                     textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(vertical = 12.dp),
+                                    modifier = Modifier.padding(vertical = 16.dp),
                                 )
-                            } else {
-                                val scrollState = rememberScrollState()
-                                SelectionContainer {
+                            }
+
+                            fetchResult is NoticeFetchResult.Success -> {
+                                val document = (fetchResult as NoticeFetchResult.Success).document
+                                if (document.text.isBlank()) {
                                     Text(
-                                        text = text,
+                                        text = stringResource(R.string.notice_empty),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .verticalScroll(scrollState),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 16.dp),
                                     )
+                                } else {
+                                    val scrollState = rememberScrollState()
+                                    val headingColor = MaterialTheme.colorScheme.primary
+                                    val styledText = remember(document, headingColor) {
+                                        document.toStyledAnnotatedString(headingColor)
+                                    }
+                                    val contentDirection = if (document.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                                    val textDirection = if (document.isRtl) TextDirection.Rtl else TextDirection.Ltr
+
+                                    CompositionLocalProvider(LocalLayoutDirection provides contentDirection) {
+                                        SelectionContainer {
+                                            Text(
+                                                text = styledText,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    lineHeight = 25.sp,
+                                                    textDirection = textDirection,
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                textAlign = TextAlign.Start,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .verticalScroll(scrollState),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -379,6 +415,34 @@ fun NoticeMessageDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+private fun NoticeDocument.toStyledAnnotatedString(headingColor: Color): AnnotatedString {
+    return buildAnnotatedString {
+        append(text)
+        for (span in spans) {
+            val isHeading = (span.relativeSize ?: 1f) >= 1.12f
+            val scaledFontSize = span.relativeSize?.let { ratio ->
+                (14.5f * ratio.coerceIn(0.85f, 1.35f)).sp
+            }
+            val color = when {
+                span.colorInt != null -> Color(span.colorInt)
+                isHeading -> headingColor
+                else -> Color.Unspecified
+            }
+            addStyle(
+                style = SpanStyle(
+                    fontWeight = if (span.isBold || isHeading) FontWeight.SemiBold else null,
+                    fontStyle = if (span.isItalic) FontStyle.Italic else null,
+                    textDecoration = if (span.isUnderline) TextDecoration.Underline else null,
+                    fontSize = scaledFontSize ?: androidx.compose.ui.unit.TextUnit.Unspecified,
+                    color = color,
+                ),
+                start = span.start,
+                end = span.end,
+            )
         }
     }
 }
