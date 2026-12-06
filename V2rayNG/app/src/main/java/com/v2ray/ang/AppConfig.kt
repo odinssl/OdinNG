@@ -93,6 +93,19 @@ object AppConfig {
     const val PREF_AUTO_REMOVE_INVALID_AFTER_TEST = "pref_auto_remove_invalid_after_test"
     const val PREF_AUTO_SORT_AFTER_TEST = "pref_auto_sort_after_test"
     const val PREF_REAL_PING_CONCURRENCY = "pref_real_ping_concurrency"
+    const val PREF_SPEEDTEST_SELECTION_MODE = "pref_speedtest_selection_mode"
+    const val PREF_SPEEDTEST_DL_KB = "pref_speedtest_dl_kb"
+    const val PREF_SPEEDTEST_UL_KB = "pref_speedtest_ul_kb"
+    const val PREF_SPEEDTEST_PRECHECK_ENABLED = "pref_speedtest_precheck_enabled"
+    const val PREF_SPEEDTEST_PRECHECK_CONCURRENCY = "pref_speedtest_precheck_concurrency"
+    const val PREF_SPEEDTEST_TCP_TIMEOUT_MS = "pref_speedtest_tcp_timeout_ms"
+    const val PREF_SPEEDTEST_CONCURRENCY = "pref_speedtest_concurrency"
+    const val PREF_SPEEDTEST_CONNECT_TIMEOUT_SEC = "pref_speedtest_connect_timeout_sec"
+    const val PREF_SPEEDTEST_RW_TIMEOUT_SEC = "pref_speedtest_rw_timeout_sec"
+    const val PREF_SPEEDTEST_STALL_TIMEOUT_MS = "pref_speedtest_stall_timeout_ms"
+    const val PREF_SPEEDTEST_CALL_TIMEOUT_SEC = "pref_speedtest_call_timeout_sec"
+    const val PREF_SPEEDTEST_DL_URL = "pref_speedtest_dl_url"
+    const val PREF_SPEEDTEST_UL_URL = "pref_speedtest_ul_url"
 
     /** Cache keys. */
     const val CACHE_SUBSCRIPTION_ID = "cache_subscription_id"
@@ -186,6 +199,19 @@ object AppConfig {
     const val DEFAULT_VPN_BYPASS_LAN = "1"
     const val DEFAULT_HEV_TUNNEL_LOGLEVEL = "warn"
     const val DEFAULT_MUX_XUDP_CONCURRENCY = "8"
+    const val DEFAULT_SPEEDTEST_SELECTION_MODE = "upload"
+    const val DEFAULT_SPEEDTEST_DL_KB = "1024"
+    const val DEFAULT_SPEEDTEST_UL_KB = "512"
+    const val DEFAULT_SPEEDTEST_PRECHECK_ENABLED = true
+    const val DEFAULT_SPEEDTEST_PRECHECK_CONCURRENCY = "6"
+    const val DEFAULT_SPEEDTEST_TCP_TIMEOUT_MS = "1200"
+    const val DEFAULT_SPEEDTEST_CONCURRENCY = "1"
+    const val DEFAULT_SPEEDTEST_CONNECT_TIMEOUT_SEC = "5"
+    const val DEFAULT_SPEEDTEST_RW_TIMEOUT_SEC = "5"
+    const val DEFAULT_SPEEDTEST_STALL_TIMEOUT_MS = "3500"
+    const val DEFAULT_SPEEDTEST_CALL_TIMEOUT_SEC = "18"
+    const val DEFAULT_SPEEDTEST_DL_URL = "https://speed.cloudflare.com/__down?bytes="
+    const val DEFAULT_SPEEDTEST_UL_URL = "https://speed.cloudflare.com/__up"
 
     /** Message constants for communication. */
     const val MSG_REGISTER_CLIENT = 1

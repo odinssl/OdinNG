@@ -231,5 +231,10 @@
         <item>2</item>
     </string-array>
 
+    <string-array name="speedtest_selection_mode_value" translatable="false">
+        <item>upload</item>
+        <item>download</item>
+        <item>total</item>
+    </string-array>
 
 </resources>

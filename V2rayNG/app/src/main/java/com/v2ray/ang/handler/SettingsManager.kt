@@ -403,6 +403,97 @@ object SettingsManager {
         return value.coerceIn(1, 128)
     }
 
+    fun getSpeedtestSelectionMode(): String {
+        val value = MmkvManager.decodeSettingsString(
+            AppConfig.PREF_SPEEDTEST_SELECTION_MODE,
+            AppConfig.DEFAULT_SPEEDTEST_SELECTION_MODE
+        )
+        return when (value) {
+            "upload", "download", "total" -> value
+            else -> AppConfig.DEFAULT_SPEEDTEST_SELECTION_MODE
+        }
+    }
+
+    fun getSpeedtestDownloadBytes(): Long {
+        val kb = MmkvManager.decodeSettingsString(AppConfig.PREF_SPEEDTEST_DL_KB)?.toLongOrNull()
+            ?: AppConfig.DEFAULT_SPEEDTEST_DL_KB.toLong()
+        return kb.coerceIn(64L, 102_400L) * 1024L
+    }
+
+    fun getSpeedtestUploadBytes(): Long {
+        val kb = MmkvManager.decodeSettingsString(AppConfig.PREF_SPEEDTEST_UL_KB)?.toLongOrNull()
+            ?: AppConfig.DEFAULT_SPEEDTEST_UL_KB.toLong()
+        return kb.coerceIn(64L, 51_200L) * 1024L
+    }
+
+    fun isSpeedtestPrecheckEnabled(): Boolean {
+        return MmkvManager.decodeSettingsBool(
+            AppConfig.PREF_SPEEDTEST_PRECHECK_ENABLED,
+            AppConfig.DEFAULT_SPEEDTEST_PRECHECK_ENABLED
+        )
+    }
+
+    fun getSpeedtestPrecheckConcurrency(): Int {
+        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_SPEEDTEST_PRECHECK_CONCURRENCY)?.toIntOrNull()
+            ?: AppConfig.DEFAULT_SPEEDTEST_PRECHECK_CONCURRENCY.toInt()
+        return value.coerceIn(1, 32)
+    }
+
+    fun getSpeedtestTcpPrecheckTimeoutMs(): Int {
+        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_SPEEDTEST_TCP_TIMEOUT_MS)?.toIntOrNull()
+            ?: AppConfig.DEFAULT_SPEEDTEST_TCP_TIMEOUT_MS.toInt()
+        return value.coerceIn(200, 15_000)
+    }
+
+    fun getSpeedtestConcurrency(): Int {
+        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_SPEEDTEST_CONCURRENCY)?.toIntOrNull()
+            ?: AppConfig.DEFAULT_SPEEDTEST_CONCURRENCY.toInt()
+        return value.coerceIn(1, 8)
+    }
+
+    fun getSpeedtestConnectTimeoutSec(): Long {
+        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_SPEEDTEST_CONNECT_TIMEOUT_SEC)?.toLongOrNull()
+            ?: AppConfig.DEFAULT_SPEEDTEST_CONNECT_TIMEOUT_SEC.toLong()
+        return value.coerceIn(1L, 60L)
+    }
+
+    fun getSpeedtestReadWriteTimeoutSec(): Long {
+        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_SPEEDTEST_RW_TIMEOUT_SEC)?.toLongOrNull()
+            ?: AppConfig.DEFAULT_SPEEDTEST_RW_TIMEOUT_SEC.toLong()
+        return value.coerceIn(1L, 60L)
+    }
+
+    fun getSpeedtestStallTimeoutMs(): Long {
+        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_SPEEDTEST_STALL_TIMEOUT_MS)?.toLongOrNull()
+            ?: AppConfig.DEFAULT_SPEEDTEST_STALL_TIMEOUT_MS.toLong()
+        return value.coerceIn(500L, 30_000L)
+    }
+
+    fun getSpeedtestCallTimeoutSec(): Long {
+        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_SPEEDTEST_CALL_TIMEOUT_SEC)?.toLongOrNull()
+            ?: AppConfig.DEFAULT_SPEEDTEST_CALL_TIMEOUT_SEC.toLong()
+        return value.coerceIn(5L, 120L)
+    }
+
+    fun getSpeedtestDownloadUrl(dlBytes: Long): String {
+        val raw = MmkvManager.decodeSettingsString(AppConfig.PREF_SPEEDTEST_DL_URL)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: AppConfig.DEFAULT_SPEEDTEST_DL_URL
+        return when {
+            raw.contains("{bytes}") -> raw.replace("{bytes}", dlBytes.toString())
+            raw.endsWith("=") -> "$raw$dlBytes"
+            else -> raw
+        }
+    }
+
+    fun getSpeedtestUploadUrl(): String {
+        return MmkvManager.decodeSettingsString(AppConfig.PREF_SPEEDTEST_UL_URL)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: AppConfig.DEFAULT_SPEEDTEST_UL_URL
+    }
+
     /**
      * Retrieves the currently selected VPN interface address configuration.
      * This method reads the user's preference for VPN interface addressing and returns
@@ -494,6 +585,18 @@ object SettingsManager {
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_METHOD, AppConfig.OBSERVATORY_LEAST_LOAD_METHOD)
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_SAMPLING, AppConfig.OBSERVATORY_LEAST_LOAD_SAMPLING)
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT, AppConfig.OBSERVATORY_LEAST_LOAD_TIMEOUT)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_SELECTION_MODE, AppConfig.DEFAULT_SPEEDTEST_SELECTION_MODE)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_DL_KB, AppConfig.DEFAULT_SPEEDTEST_DL_KB)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_UL_KB, AppConfig.DEFAULT_SPEEDTEST_UL_KB)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_PRECHECK_CONCURRENCY, AppConfig.DEFAULT_SPEEDTEST_PRECHECK_CONCURRENCY)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_TCP_TIMEOUT_MS, AppConfig.DEFAULT_SPEEDTEST_TCP_TIMEOUT_MS)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_CONCURRENCY, AppConfig.DEFAULT_SPEEDTEST_CONCURRENCY)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_CONNECT_TIMEOUT_SEC, AppConfig.DEFAULT_SPEEDTEST_CONNECT_TIMEOUT_SEC)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_RW_TIMEOUT_SEC, AppConfig.DEFAULT_SPEEDTEST_RW_TIMEOUT_SEC)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_STALL_TIMEOUT_MS, AppConfig.DEFAULT_SPEEDTEST_STALL_TIMEOUT_MS)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_CALL_TIMEOUT_SEC, AppConfig.DEFAULT_SPEEDTEST_CALL_TIMEOUT_SEC)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_DL_URL, AppConfig.DEFAULT_SPEEDTEST_DL_URL)
+        ensureDefaultValue(AppConfig.PREF_SPEEDTEST_UL_URL, AppConfig.DEFAULT_SPEEDTEST_UL_URL)
     }
 
     private fun ensureDefaultValue(key: String, default: String) {

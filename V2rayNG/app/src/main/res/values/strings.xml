@@ -596,4 +596,28 @@
     <string name="action_more">More</string>
     <string name="action_clear">Clear</string>
     <string name="connection_connected_tv">Connected</string>
+
+    <!-- Real Speedtest Settings -->
+    <string name="title_real_speedtest_settings">Real Speedtest settings</string>
+    <string name="title_pref_speedtest_selection_mode">Best config selection</string>
+    <string-array name="speedtest_selection_mode_entries">
+        <item>Highest Upload (UL)</item>
+        <item>Highest Download (DL)</item>
+        <item>Highest Total (DL + UL)</item>
+    </string-array>
+    <string name="title_pref_speedtest_dl_kb">Download test size (KB)</string>
+    <string name="title_pref_speedtest_ul_kb">Upload test size (KB)</string>
+    <string name="title_pref_speedtest_precheck_enabled">Fast parallel pre-check</string>
+    <string name="summary_pref_speedtest_precheck_enabled">Skip unreachable configs before running DL/UL test</string>
+    <string name="title_pref_speedtest_precheck_concurrency">Pre-check concurrency</string>
+    <string name="title_pref_speedtest_tcp_timeout_ms">TCP pre-check timeout (ms)</string>
+    <string name="title_pref_speedtest_concurrency">Speedtest concurrency</string>
+    <string name="title_pref_speedtest_connect_timeout_sec">Connect timeout (sec)</string>
+    <string name="title_pref_speedtest_rw_timeout_sec">Read/Write timeout (sec)</string>
+    <string name="title_pref_speedtest_stall_timeout_ms">Stall timeout (ms)</string>
+    <string name="title_pref_speedtest_call_timeout_sec">Total call timeout (sec)</string>
+    <string name="title_pref_speedtest_dl_url">Download test URL</string>
+    <string name="title_pref_speedtest_ul_url">Upload test URL</string>
+    <string name="title_pref_speedtest_reset_defaults">Reset speedtest settings</string>
+    <string name="summary_pref_speedtest_reset_defaults">Restore all speedtest sizes, timeouts, and URLs to defaults</string>
 </resources>

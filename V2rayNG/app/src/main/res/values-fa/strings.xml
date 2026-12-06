@@ -593,4 +593,28 @@
     <string name="action_more">بیشتر</string>
     <string name="action_clear">پاک کردن</string>
     <string name="connection_connected_tv">متصل است</string>
+
+    <!-- Real Speedtest Settings -->
+    <string name="title_real_speedtest_settings">تنظیمات تست سرعت واقعی</string>
+    <string name="title_pref_speedtest_selection_mode">معیار انتخاب بهترین کانفیگ</string>
+    <string-array name="speedtest_selection_mode_entries">
+        <item>بیشترین آپلود (UL)</item>
+        <item>بیشترین دانلود (DL)</item>
+        <item>بیشترین مجموع (DL + UL)</item>
+    </string-array>
+    <string name="title_pref_speedtest_dl_kb">حجم تست دانلود (کیلوبایت)</string>
+    <string name="title_pref_speedtest_ul_kb">حجم تست آپلود (کیلوبایت)</string>
+    <string name="title_pref_speedtest_precheck_enabled">پیش‌فیلتر سریع و موازی</string>
+    <string name="summary_pref_speedtest_precheck_enabled">حذف کانفیگ‌های قطع‌شده قبل از شروع تست سرعت دانلود و آپلود</string>
+    <string name="title_pref_speedtest_precheck_concurrency">تعداد هم‌زمانی پیش‌فیلتر</string>
+    <string name="title_pref_speedtest_tcp_timeout_ms">تایم‌اوت پیش‌فیلتر TCP (میلی‌ثانیه)</string>
+    <string name="title_pref_speedtest_concurrency">تعداد هم‌زمانی تست سرعت</string>
+    <string name="title_pref_speedtest_connect_timeout_sec">تایم‌اوت اتصال (ثانیه)</string>
+    <string name="title_pref_speedtest_rw_timeout_sec">تایم‌اوت خواندن و نوشتن (ثانیه)</string>
+    <string name="title_pref_speedtest_stall_timeout_ms">تایم‌اوت توقف انتقال / Stall (میلی‌ثانیه)</string>
+    <string name="title_pref_speedtest_call_timeout_sec">حداکثر زمان کل هر تست (ثانیه)</string>
+    <string name="title_pref_speedtest_dl_url">آدرس تست دانلود</string>
+    <string name="title_pref_speedtest_ul_url">آدرس تست آپلود</string>
+    <string name="title_pref_speedtest_reset_defaults">بازنشانی تنظیمات تست سرعت</string>
+    <string name="summary_pref_speedtest_reset_defaults">برگرداندن همه حجم‌ها، تایم‌اوت‌ها و آدرس‌ها به مقادیر پیش‌فرض</string>
 </resources>

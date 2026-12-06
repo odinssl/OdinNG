@@ -93,6 +93,7 @@ fun SettingsScreen(
     var muxSettingsExpanded by rememberSaveable { mutableStateOf(false) }
     var fragmentSettingsExpanded by rememberSaveable { mutableStateOf(false) }
     var observatorySettingsExpanded by rememberSaveable { mutableStateOf(false) }
+    var realSpeedtestSettingsExpanded by rememberSaveable { mutableStateOf(true) }
     var advancedSettingsExpanded by rememberSaveable { mutableStateOf(true) }
     var modeSettingsExpanded by rememberSaveable { mutableStateOf(true) }
 
@@ -167,6 +168,59 @@ fun SettingsScreen(
     var realPingConcurrency by rememberMmkvString(AppConfig.PREF_REAL_PING_CONCURRENCY, "16")
     var ipApiUrl by rememberMmkvString(AppConfig.PREF_IP_API_URL, "")
 
+    var speedtestSelectionMode by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_SELECTION_MODE,
+        AppConfig.DEFAULT_SPEEDTEST_SELECTION_MODE
+    )
+    var speedtestDlKb by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_DL_KB,
+        AppConfig.DEFAULT_SPEEDTEST_DL_KB
+    )
+    var speedtestUlKb by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_UL_KB,
+        AppConfig.DEFAULT_SPEEDTEST_UL_KB
+    )
+    var speedtestPrecheckEnabled by rememberMmkvBool(
+        AppConfig.PREF_SPEEDTEST_PRECHECK_ENABLED,
+        AppConfig.DEFAULT_SPEEDTEST_PRECHECK_ENABLED
+    )
+    var speedtestPrecheckConcurrency by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_PRECHECK_CONCURRENCY,
+        AppConfig.DEFAULT_SPEEDTEST_PRECHECK_CONCURRENCY
+    )
+    var speedtestTcpTimeoutMs by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_TCP_TIMEOUT_MS,
+        AppConfig.DEFAULT_SPEEDTEST_TCP_TIMEOUT_MS
+    )
+    var speedtestConcurrency by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_CONCURRENCY,
+        AppConfig.DEFAULT_SPEEDTEST_CONCURRENCY
+    )
+    var speedtestConnectTimeoutSec by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_CONNECT_TIMEOUT_SEC,
+        AppConfig.DEFAULT_SPEEDTEST_CONNECT_TIMEOUT_SEC
+    )
+    var speedtestRwTimeoutSec by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_RW_TIMEOUT_SEC,
+        AppConfig.DEFAULT_SPEEDTEST_RW_TIMEOUT_SEC
+    )
+    var speedtestStallTimeoutMs by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_STALL_TIMEOUT_MS,
+        AppConfig.DEFAULT_SPEEDTEST_STALL_TIMEOUT_MS
+    )
+    var speedtestCallTimeoutSec by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_CALL_TIMEOUT_SEC,
+        AppConfig.DEFAULT_SPEEDTEST_CALL_TIMEOUT_SEC
+    )
+    var speedtestDlUrl by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_DL_URL,
+        AppConfig.DEFAULT_SPEEDTEST_DL_URL
+    )
+    var speedtestUlUrl by rememberMmkvString(
+        AppConfig.PREF_SPEEDTEST_UL_URL,
+        AppConfig.DEFAULT_SPEEDTEST_UL_URL
+    )
+
     val isVpn = mode == VPN
     val hevTunEnabled = isVpn && useHevTun
     val localProxyForced = hevTunEnabled
@@ -203,6 +257,8 @@ fun SettingsScreen(
     val observatoryLeastLoadMethodValues = stringArrayResource(R.array.observatory_least_load_method).toList()
     val modeEntries = stringArrayResource(R.array.mode_entries).toList()
     val modeValues = stringArrayResource(R.array.mode_value).toList()
+    val speedtestSelectionModeEntries = stringArrayResource(R.array.speedtest_selection_mode_entries).toList()
+    val speedtestSelectionModeValues = stringArrayResource(R.array.speedtest_selection_mode_value).toList()
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -637,6 +693,112 @@ fun SettingsScreen(
                         viewModel.validateObservatoryDuration(it)?.let { value ->
                             observatoryLeastLoadTimeout = value
                         }
+                    }
+                )
+            }
+
+            CollapsiblePreferenceGroupHeader(
+                title = stringResource(R.string.title_real_speedtest_settings),
+                expanded = realSpeedtestSettingsExpanded,
+                onExpandedChange = { realSpeedtestSettingsExpanded = it }
+            )
+            if (realSpeedtestSettingsExpanded) {
+                SettingsListItem(
+                    title = stringResource(R.string.title_pref_speedtest_selection_mode),
+                    entries = speedtestSelectionModeEntries,
+                    values = speedtestSelectionModeValues,
+                    selectedValue = speedtestSelectionMode,
+                    onSelected = { speedtestSelectionMode = it }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_speedtest_dl_kb),
+                    value = speedtestDlKb,
+                    keyboardNumber = true,
+                    onValueChanged = { speedtestDlKb = it.trim().ifEmpty { AppConfig.DEFAULT_SPEEDTEST_DL_KB } }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_speedtest_ul_kb),
+                    value = speedtestUlKb,
+                    keyboardNumber = true,
+                    onValueChanged = { speedtestUlKb = it.trim().ifEmpty { AppConfig.DEFAULT_SPEEDTEST_UL_KB } }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_speedtest_concurrency),
+                    value = speedtestConcurrency,
+                    keyboardNumber = true,
+                    onValueChanged = { speedtestConcurrency = it.trim().ifEmpty { AppConfig.DEFAULT_SPEEDTEST_CONCURRENCY } }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_speedtest_precheck_enabled),
+                    summary = stringResource(R.string.summary_pref_speedtest_precheck_enabled),
+                    checked = speedtestPrecheckEnabled,
+                    onCheckedChange = { speedtestPrecheckEnabled = it }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_speedtest_precheck_concurrency),
+                    value = speedtestPrecheckConcurrency,
+                    enabled = speedtestPrecheckEnabled,
+                    keyboardNumber = true,
+                    onValueChanged = { speedtestPrecheckConcurrency = it.trim().ifEmpty { AppConfig.DEFAULT_SPEEDTEST_PRECHECK_CONCURRENCY } }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_speedtest_tcp_timeout_ms),
+                    value = speedtestTcpTimeoutMs,
+                    enabled = speedtestPrecheckEnabled,
+                    keyboardNumber = true,
+                    onValueChanged = { speedtestTcpTimeoutMs = it.trim().ifEmpty { AppConfig.DEFAULT_SPEEDTEST_TCP_TIMEOUT_MS } }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_speedtest_connect_timeout_sec),
+                    value = speedtestConnectTimeoutSec,
+                    keyboardNumber = true,
+                    onValueChanged = { speedtestConnectTimeoutSec = it.trim().ifEmpty { AppConfig.DEFAULT_SPEEDTEST_CONNECT_TIMEOUT_SEC } }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_speedtest_rw_timeout_sec),
+                    value = speedtestRwTimeoutSec,
+                    keyboardNumber = true,
+                    onValueChanged = { speedtestRwTimeoutSec = it.trim().ifEmpty { AppConfig.DEFAULT_SPEEDTEST_RW_TIMEOUT_SEC } }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_speedtest_stall_timeout_ms),
+                    value = speedtestStallTimeoutMs,
+                    keyboardNumber = true,
+                    onValueChanged = { speedtestStallTimeoutMs = it.trim().ifEmpty { AppConfig.DEFAULT_SPEEDTEST_STALL_TIMEOUT_MS } }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_speedtest_call_timeout_sec),
+                    value = speedtestCallTimeoutSec,
+                    keyboardNumber = true,
+                    onValueChanged = { speedtestCallTimeoutSec = it.trim().ifEmpty { AppConfig.DEFAULT_SPEEDTEST_CALL_TIMEOUT_SEC } }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_speedtest_dl_url),
+                    value = speedtestDlUrl,
+                    onValueChanged = { speedtestDlUrl = it.trim().ifEmpty { AppConfig.DEFAULT_SPEEDTEST_DL_URL } }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.title_pref_speedtest_ul_url),
+                    value = speedtestUlUrl,
+                    onValueChanged = { speedtestUlUrl = it.trim().ifEmpty { AppConfig.DEFAULT_SPEEDTEST_UL_URL } }
+                )
+                SettingsMenuItem(
+                    title = stringResource(R.string.title_pref_speedtest_reset_defaults),
+                    subtitle = stringResource(R.string.summary_pref_speedtest_reset_defaults),
+                    onClick = {
+                        speedtestSelectionMode = AppConfig.DEFAULT_SPEEDTEST_SELECTION_MODE
+                        speedtestDlKb = AppConfig.DEFAULT_SPEEDTEST_DL_KB
+                        speedtestUlKb = AppConfig.DEFAULT_SPEEDTEST_UL_KB
+                        speedtestPrecheckEnabled = AppConfig.DEFAULT_SPEEDTEST_PRECHECK_ENABLED
+                        speedtestPrecheckConcurrency = AppConfig.DEFAULT_SPEEDTEST_PRECHECK_CONCURRENCY
+                        speedtestTcpTimeoutMs = AppConfig.DEFAULT_SPEEDTEST_TCP_TIMEOUT_MS
+                        speedtestConcurrency = AppConfig.DEFAULT_SPEEDTEST_CONCURRENCY
+                        speedtestConnectTimeoutSec = AppConfig.DEFAULT_SPEEDTEST_CONNECT_TIMEOUT_SEC
+                        speedtestRwTimeoutSec = AppConfig.DEFAULT_SPEEDTEST_RW_TIMEOUT_SEC
+                        speedtestStallTimeoutMs = AppConfig.DEFAULT_SPEEDTEST_STALL_TIMEOUT_MS
+                        speedtestCallTimeoutSec = AppConfig.DEFAULT_SPEEDTEST_CALL_TIMEOUT_SEC
+                        speedtestDlUrl = AppConfig.DEFAULT_SPEEDTEST_DL_URL
+                        speedtestUlUrl = AppConfig.DEFAULT_SPEEDTEST_UL_URL
                     }
                 )
             }
