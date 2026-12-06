@@ -587,6 +587,7 @@ object SettingsManager {
         ensureDefaultValue(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT, AppConfig.OBSERVATORY_LEAST_LOAD_TIMEOUT)
         migrateSpeedtestDefaultSizes()
         migrateSpeedtestPrecheckDefaultOff()
+        migrateSpeedtestDefaultsV3()
         ensureDefaultValue(AppConfig.PREF_SPEEDTEST_SELECTION_MODE, AppConfig.DEFAULT_SPEEDTEST_SELECTION_MODE)
         ensureDefaultValue(AppConfig.PREF_SPEEDTEST_DL_KB, AppConfig.DEFAULT_SPEEDTEST_DL_KB)
         ensureDefaultValue(AppConfig.PREF_SPEEDTEST_UL_KB, AppConfig.DEFAULT_SPEEDTEST_UL_KB)
@@ -623,6 +624,26 @@ object SettingsManager {
             return
         }
         MmkvManager.encodeSettings(AppConfig.PREF_SPEEDTEST_PRECHECK_ENABLED, false)
+        MmkvManager.encodeSettings(migrationKey, true)
+    }
+
+    private fun migrateSpeedtestDefaultsV3() {
+        val migrationKey = "speedtest_defaults_v3_256_64_migrated"
+        if (MmkvManager.decodeSettingsBool(migrationKey, false)) {
+            return
+        }
+        fun migrateIfOldDefault(key: String, oldDefaults: Set<String>, newDefault: String) {
+            val current = MmkvManager.decodeSettingsString(key)
+            if (current.isNullOrEmpty() || current in oldDefaults) {
+                MmkvManager.encodeSettings(key, newDefault)
+            }
+        }
+        migrateIfOldDefault(AppConfig.PREF_SPEEDTEST_DL_KB, setOf("1024", "512"), AppConfig.DEFAULT_SPEEDTEST_DL_KB)
+        migrateIfOldDefault(AppConfig.PREF_SPEEDTEST_UL_KB, setOf("512", "256"), AppConfig.DEFAULT_SPEEDTEST_UL_KB)
+        migrateIfOldDefault(AppConfig.PREF_SPEEDTEST_CONNECT_TIMEOUT_SEC, setOf("5"), AppConfig.DEFAULT_SPEEDTEST_CONNECT_TIMEOUT_SEC)
+        migrateIfOldDefault(AppConfig.PREF_SPEEDTEST_RW_TIMEOUT_SEC, setOf("5"), AppConfig.DEFAULT_SPEEDTEST_RW_TIMEOUT_SEC)
+        migrateIfOldDefault(AppConfig.PREF_SPEEDTEST_STALL_TIMEOUT_MS, setOf("3500"), AppConfig.DEFAULT_SPEEDTEST_STALL_TIMEOUT_MS)
+        migrateIfOldDefault(AppConfig.PREF_SPEEDTEST_CALL_TIMEOUT_SEC, setOf("18"), AppConfig.DEFAULT_SPEEDTEST_CALL_TIMEOUT_SEC)
         MmkvManager.encodeSettings(migrationKey, true)
     }
 

@@ -272,7 +272,7 @@ fun NoticeMessageDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_mail_24dp),
+                            painter = painterResource(R.drawable.ic_help_24dp),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(22.dp),

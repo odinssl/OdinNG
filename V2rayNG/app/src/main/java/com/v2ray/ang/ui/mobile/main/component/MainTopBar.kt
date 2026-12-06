@@ -77,7 +77,7 @@ fun MainTopBar(
                     modifier = Modifier.testTag("top_bar_notice_button")
                 ) {
                     Icon(
-                        painterResource(R.drawable.ic_mail_24dp),
+                        painterResource(R.drawable.ic_help_24dp),
                         contentDescription = stringResource(R.string.acc_notice)
                     )
                 }
