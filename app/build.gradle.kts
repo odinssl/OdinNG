@@ -37,12 +37,14 @@ android {
     sourceSets {
         getByName("main") {
             manifest.srcFile("../V2rayNG/app/src/main/AndroidManifest.xml")
-            java.srcDirs("src/main/java", "../V2rayNG/app/src/main/java")
-            res.srcDirs("../V2rayNG/app/src/main/res")
-            assets.srcDirs("../V2rayNG/app/src/main/assets")
+            java.directories.add("../V2rayNG/app/src/main/java")
+            kotlin.directories.add("../V2rayNG/app/src/main/java")
+            res.directories.add("../V2rayNG/app/src/main/res")
+            assets.directories.add("../V2rayNG/app/src/main/assets")
         }
         getByName("test") {
-            java.srcDirs("../V2rayNG/app/src/test/java")
+            java.directories.add("../V2rayNG/app/src/test/java")
+            kotlin.directories.add("../V2rayNG/app/src/test/java")
         }
     }
 
@@ -64,7 +66,7 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2025.05.00")
+    val composeBom = platform("androidx.compose:compose-bom:2025.12.01")
     implementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.15.0")
@@ -100,7 +102,7 @@ dependencies {
 
     implementation("com.tencent:mmkv:2.2.2")
     implementation("com.google.code.gson:gson:2.12.1")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp:5.1.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("io.coil-kt.coil3:coil-compose:3.1.0")
     implementation("sh.calvin.reorderable:reorderable:2.4.3")
