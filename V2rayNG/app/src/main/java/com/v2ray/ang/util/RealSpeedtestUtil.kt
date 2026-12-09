@@ -22,22 +22,26 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import libv2ray.CoreCallbackHandler
 import libv2ray.Libv2ray
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
-import okhttp3.RequestBody
-import okio.BufferedSink
+import okhttp3.Response
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -45,6 +49,8 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
+import kotlin.math.roundToLong
 
 object RealSpeedtestUtil {
     enum class GroupTestPhase {
@@ -53,11 +59,11 @@ object RealSpeedtestUtil {
     }
 
     data class SpeedMetrics(
-        val dlMbps: Double,
-        val ulMbps: Double
+        val avgDelayMs: Long,
+        val jitterMs: Long
     ) {
-        val totalMbps: Double
-            get() = dlMbps + ulMbps
+        val scoreMs: Long
+            get() = avgDelayMs + jitterMs
     }
 
     private data class PrecheckEntry(
@@ -65,14 +71,23 @@ object RealSpeedtestUtil {
         val configContent: String?
     )
 
+    private const val DEFAULT_DELAY_TEST_URL = "https://www.gstatic.com/generate_204"
+    private const val SAMPLE_COUNT = 5
+    private const val SAMPLE_PAUSE_MS = 200L
+    private const val REQUEST_TIMEOUT_SEC = 5L
+    private const val MAX_ALLOWED_JITTER_MS = 1000L
+    private const val PORT_READY_MAX_WAIT_MS = 1000L
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _resultsFlow = MutableStateFlow<Map<String, String>>(emptyMap())
     val resultsFlow: StateFlow<Map<String, String>> = _resultsFlow.asStateFlow()
 
-    private const val PORT_READY_MAX_WAIT_MS = 600L
+    private val baseHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder().build()
+    }
 
-    private val dlRegex = Regex("DL:\\s*(\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE)
-    private val ulRegex = Regex("UL:\\s*(\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE)
+    private val pingRegex = Regex("Ping:\\s*(\\d+)\\s*ms", RegexOption.IGNORE_CASE)
+    private val jitterRegex = Regex("Jitter:\\s*(\\d+)\\s*ms", RegexOption.IGNORE_CASE)
 
     fun updateResult(guid: String, statusText: String) {
         _resultsFlow.update { current -> current + (guid to statusText) }
@@ -81,7 +96,7 @@ object RealSpeedtestUtil {
     fun isGoodRealSpeedResult(statusText: String?): Boolean {
         if (statusText.isNullOrBlank()) return false
         if (statusText.startsWith("FAILED", ignoreCase = true) ||
-            statusText.contains("Stalled", ignoreCase = true) ||
+            statusText.contains("Unstable", ignoreCase = true) ||
             statusText.contains("Starting", ignoreCase = true) ||
             statusText.contains("Testing", ignoreCase = true) ||
             statusText.contains("Checking", ignoreCase = true) ||
@@ -89,9 +104,9 @@ object RealSpeedtestUtil {
         ) {
             return false
         }
-        val dl = dlRegex.find(statusText)?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: return false
-        val ul = ulRegex.find(statusText)?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: return false
-        return dl > 0.0 && ul > 0.0
+        val avgDelay = pingRegex.find(statusText)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: return false
+        val jitter = jitterRegex.find(statusText)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: return false
+        return avgDelay > 0L && jitter in 0L..MAX_ALLOWED_JITTER_MS
     }
 
     fun testSingleAsync(context: Context, guid: String) {
@@ -103,11 +118,10 @@ object RealSpeedtestUtil {
     fun testBatchAsync(
         context: Context,
         guids: List<String>,
-        concurrency: Int = SettingsManager.getSpeedtestConcurrency()
+        @Suppress("UNUSED_PARAMETER") concurrency: Int = 1
     ) {
         if (guids.isEmpty()) return
         val appContext = context.applicationContext
-        val effectiveConcurrency = concurrency.coerceAtLeast(1)
         scope.launch {
             if (guids.size == 1) {
                 runRealSpeedTest(appContext, guids.first())
@@ -123,41 +137,30 @@ object RealSpeedtestUtil {
             }
             if (entriesToTest.isEmpty()) return@launch
 
-            if (effectiveConcurrency == 1) {
-                for (entry in entriesToTest) {
-                    currentCoroutineContext().ensureActive()
-                    runRealSpeedTest(appContext, entry.guid, prebuiltConfig = entry.configContent)
-                }
-            } else {
-                val semaphore = Semaphore(effectiveConcurrency)
-                entriesToTest.map { entry ->
-                    async {
-                        semaphore.withPermit {
-                            runRealSpeedTest(appContext, entry.guid, prebuiltConfig = entry.configContent)
-                        }
-                    }
-                }.awaitAll()
+            // Enforce sequential testing (concurrency = 1) from top to bottom.
+            for (entry in entriesToTest) {
+                currentCoroutineContext().ensureActive()
+                runRealSpeedTest(appContext, entry.guid, prebuiltConfig = entry.configContent)
             }
         }
     }
 
     /**
-     * Optionally runs a fast parallel reachability pre-check to filter out dead configs,
-     * then tests all surviving configs using configured concurrency (default 1, sequential top-to-bottom),
-     * and returns the GUID of the best config according to the configured selection mode
-     * (default: highest upload speed, with DL > 0 and UL > 0).
+     * Optionally runs a lightweight reachability pre-check to filter out dead configs,
+     * then sequentially tests all surviving configs one by one from top to bottom
+     * using the 5-sample real delay and jitter check.
+     * Waits until all configs finish testing and returns the GUID with the lowest
+     * combined latency and jitter score (avgDelayMs + jitterMs).
      */
     suspend fun testGroupBestResult(
         context: Context,
         guids: List<String>,
-        concurrency: Int = SettingsManager.getSpeedtestConcurrency(),
+        @Suppress("UNUSED_PARAMETER") concurrency: Int = 1,
         onProgress: ((phase: GroupTestPhase, completed: Int, total: Int) -> Unit)? = null
     ): String? {
         if (guids.isEmpty()) return null
         val appContext = context.applicationContext
-        val effectiveConcurrency = concurrency.coerceAtLeast(1)
         val precheckEnabled = SettingsManager.isSpeedtestPrecheckEnabled()
-        val selectionMode = SettingsManager.getSpeedtestSelectionMode()
         val previousResults = _resultsFlow.value
         val finishedGuids = ConcurrentHashMap.newKeySet<String>()
         val validMetrics = ConcurrentHashMap<String, SpeedMetrics>()
@@ -190,48 +193,23 @@ object RealSpeedtestUtil {
                 val testedCount = AtomicInteger(0)
                 onProgress?.invoke(GroupTestPhase.TESTING, 0, entriesToTest.size)
 
-                if (effectiveConcurrency == 1) {
-                    for (entry in entriesToTest) {
-                        currentCoroutineContext().ensureActive()
-                        val metrics = runRealSpeedTest(
-                            context = appContext,
-                            guid = entry.guid,
-                            prebuiltConfig = entry.configContent
-                        )
-                        finishedGuids.add(entry.guid)
-                        if (metrics != null && metrics.dlMbps > 0.0 && metrics.ulMbps > 0.0) {
-                            validMetrics[entry.guid] = metrics
-                        }
-                        onProgress?.invoke(
-                            GroupTestPhase.TESTING,
-                            testedCount.incrementAndGet(),
-                            entriesToTest.size
-                        )
+                // Enforce sequential testing (concurrency = 1) from top to bottom.
+                for (entry in entriesToTest) {
+                    currentCoroutineContext().ensureActive()
+                    val metrics = runRealSpeedTest(
+                        context = appContext,
+                        guid = entry.guid,
+                        prebuiltConfig = entry.configContent
+                    )
+                    finishedGuids.add(entry.guid)
+                    if (metrics != null && metrics.avgDelayMs > 0L && metrics.jitterMs <= MAX_ALLOWED_JITTER_MS) {
+                        validMetrics[entry.guid] = metrics
                     }
-                } else {
-                    coroutineScope {
-                        val semaphore = Semaphore(effectiveConcurrency)
-                        entriesToTest.map { entry ->
-                            async(Dispatchers.IO) {
-                                semaphore.withPermit {
-                                    val metrics = runRealSpeedTest(
-                                        context = appContext,
-                                        guid = entry.guid,
-                                        prebuiltConfig = entry.configContent
-                                    )
-                                    finishedGuids.add(entry.guid)
-                                    if (metrics != null && metrics.dlMbps > 0.0 && metrics.ulMbps > 0.0) {
-                                        validMetrics[entry.guid] = metrics
-                                    }
-                                    onProgress?.invoke(
-                                        GroupTestPhase.TESTING,
-                                        testedCount.incrementAndGet(),
-                                        entriesToTest.size
-                                    )
-                                }
-                            }
-                        }.awaitAll()
-                    }
+                    onProgress?.invoke(
+                        GroupTestPhase.TESTING,
+                        testedCount.incrementAndGet(),
+                        entriesToTest.size
+                    )
                 }
             }
         } finally {
@@ -251,26 +229,18 @@ object RealSpeedtestUtil {
             }
         }
 
-        val comparator: Comparator<Pair<String, SpeedMetrics>> = when (selectionMode) {
-            "download" -> compareBy<Pair<String, SpeedMetrics>> { it.second.dlMbps }
-                .thenBy { it.second.ulMbps }
-
-            "total" -> compareBy<Pair<String, SpeedMetrics>> { it.second.totalMbps }
-                .thenBy { it.second.ulMbps }
-                .thenBy { it.second.dlMbps }
-
-            else -> compareBy<Pair<String, SpeedMetrics>> { it.second.ulMbps }
-                .thenBy { it.second.dlMbps }
-        }
+        val comparator = compareBy<Pair<String, SpeedMetrics>> { it.second.scoreMs }
+            .thenBy { it.second.avgDelayMs }
+            .thenBy { it.second.jitterMs }
 
         return guids
             .mapNotNull { guid -> validMetrics[guid]?.let { guid to it } }
-            .maxWithOrNull(comparator)
+            .minWithOrNull(comparator)
             ?.first
     }
 
     /**
-     * Filters out dead or unreachable configs in parallel using a lightweight TCP + real-delay probe.
+     * Filters out dead or unreachable configs in parallel using a lightweight TCP and real-delay probe.
      * Preserves the original top-to-bottom order of surviving configs.
      */
     private suspend fun precheckAliveConfigs(
@@ -280,7 +250,7 @@ object RealSpeedtestUtil {
         onChecked: (() -> Unit)? = null
     ): List<PrecheckEntry> {
         CoreNativeManager.initCoreEnv(context)
-        val testUrl = SettingsManager.getDelayTestUrl()
+        val testUrl = resolveDelayTestUrl()
         val precheckConcurrency = SettingsManager.getSpeedtestPrecheckConcurrency()
         val tcpTimeoutMs = SettingsManager.getSpeedtestTcpPrecheckTimeoutMs()
         val aliveMap = ConcurrentHashMap<String, PrecheckEntry>()
@@ -294,7 +264,7 @@ object RealSpeedtestUtil {
                         try {
                             val profile = MmkvManager.decodeServerConfig(guid)
                             if (profile == null) {
-                                updateResult(guid, "FAILED: Invalid config")
+                                updateResult(guid, "FAILED")
                                 onFailed?.invoke(guid)
                                 return@withPermit
                             }
@@ -313,7 +283,7 @@ object RealSpeedtestUtil {
                                 val port = profile.serverPort.orEmpty().toInt()
                                 val tcpDelay = SpeedtestManager.socketConnectTime(server, port, tcpTimeoutMs)
                                 if (tcpDelay < 0L) {
-                                    updateResult(guid, "FAILED: Unreachable")
+                                    updateResult(guid, "FAILED")
                                     onFailed?.invoke(guid)
                                     return@withPermit
                                 }
@@ -322,21 +292,21 @@ object RealSpeedtestUtil {
                             currentCoroutineContext().ensureActive()
                             val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
                             if (!configResult.status || configResult.content.isBlank()) {
-                                updateResult(guid, "FAILED: Invalid config")
+                                updateResult(guid, "FAILED")
                                 onFailed?.invoke(guid)
                                 return@withPermit
                             }
 
-                            val delay = RealPingExecutionLimiter.run(profile.configType) {
+                            val measuredDelay = RealPingExecutionLimiter.run(profile.configType) {
                                 CoreNativeManager.measureOutboundDelay(configResult.content, testUrl)
                             }
-                            if (delay < 0L) {
-                                updateResult(guid, "FAILED: Unreachable")
+                            if (measuredDelay < 0L) {
+                                updateResult(guid, "FAILED")
                                 onFailed?.invoke(guid)
                                 return@withPermit
                             }
 
-                            updateResult(guid, "Queued (${delay}ms)...")
+                            updateResult(guid, "Queued (${measuredDelay}ms)...")
                             aliveMap[guid] = PrecheckEntry(guid = guid, configContent = configResult.content)
                         } finally {
                             onChecked?.invoke()
@@ -350,6 +320,11 @@ object RealSpeedtestUtil {
         return guids.mapNotNull { aliveMap[it] }
     }
 
+    /**
+     * Starts the core once for the given config, sends 5 consecutive HTTP GET requests
+     * with a 200ms pause between requests and a 5-second timeout per request, enforces
+     * 0% packet loss and jitter <= 1000ms, and emits the formatted latency/jitter status.
+     */
     suspend fun runRealSpeedTest(
         context: Context,
         guid: String,
@@ -361,17 +336,11 @@ object RealSpeedtestUtil {
             onStatusUpdate?.invoke(text)
         }
 
-        val dlBytes = SettingsManager.getSpeedtestDownloadBytes()
-        val ulBytes = SettingsManager.getSpeedtestUploadBytes()
-        val connectTimeoutSec = SettingsManager.getSpeedtestConnectTimeoutSec()
-        val rwTimeoutSec = SettingsManager.getSpeedtestReadWriteTimeoutSec()
-        val callTimeoutSec = SettingsManager.getSpeedtestCallTimeoutSec()
-        val stallTimeoutMs = SettingsManager.getSpeedtestStallTimeoutMs()
-        val dlUrl = SettingsManager.getSpeedtestDownloadUrl(dlBytes)
-        val ulUrl = SettingsManager.getSpeedtestUploadUrl()
+        val testUrl = resolveDelayTestUrl()
 
         emit("Starting core...")
         var controller: libv2ray.CoreController? = null
+        var client: OkHttpClient? = null
         try {
             currentCoroutineContext().ensureActive()
             CoreNativeManager.initCoreEnv(context)
@@ -379,7 +348,7 @@ object RealSpeedtestUtil {
             val rawConfig = prebuiltConfig ?: run {
                 val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
                 if (!configResult.status || configResult.content.isBlank()) {
-                    emit("FAILED: Invalid config")
+                    emit("FAILED")
                     return null
                 }
                 configResult.content
@@ -409,46 +378,64 @@ object RealSpeedtestUtil {
                 override fun onEmitStatus(l: Long, s: String?): Long = 0L
             })
             controller.startLoop(patchedJson, 0)
-            waitForLocalPortReady(socksPort)
+            if (!waitForLocalPortReady(socksPort)) {
+                emit("FAILED")
+                return null
+            }
 
             val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
-            val client = OkHttpClient.Builder()
+            client = baseHttpClient.newBuilder()
                 .proxy(proxy)
-                .connectTimeout(connectTimeoutSec, TimeUnit.SECONDS)
-                .readTimeout(rwTimeoutSec, TimeUnit.SECONDS)
-                .writeTimeout(rwTimeoutSec, TimeUnit.SECONDS)
-                .callTimeout(callTimeoutSec, TimeUnit.SECONDS)
+                .protocols(listOf(Protocol.HTTP_1_1))
+                .connectionPool(ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
+                .connectTimeout(REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)
+                .readTimeout(REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)
+                .writeTimeout(REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)
+                .callTimeout(REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(false)
                 .build()
 
-            currentCoroutineContext().ensureActive()
-            emit("Testing DL...")
-            val dlMbps = measureDownload(client, dlUrl, dlBytes, stallTimeoutMs)
-            if (dlMbps <= 0.0) {
-                emit("FAILED: DL Stalled/Timeout")
+            val latencies = LongArray(SAMPLE_COUNT)
+            for (index in 0 until SAMPLE_COUNT) {
+                currentCoroutineContext().ensureActive()
+                emit("Testing (${index + 1}/$SAMPLE_COUNT)...")
+
+                val sampleDelayMs = measureSingleHttpDelay(client, testUrl)
+                if (sampleDelayMs < 0L) {
+                    // Require 0% packet loss across all 5 samples.
+                    emit("FAILED")
+                    return null
+                }
+                latencies[index] = sampleDelayMs
+
+                if (index < SAMPLE_COUNT - 1) {
+                    delay(SAMPLE_PAUSE_MS)
+                }
+            }
+
+            val avgDelayMs = (latencies.sum().toDouble() / latencies.size).roundToLong().coerceAtLeast(1L)
+            val minDelayMs = latencies.min()
+            val maxDelayMs = latencies.max()
+            val jitterMs = (maxDelayMs - minDelayMs).coerceAtLeast(0L)
+
+            if (jitterMs > MAX_ALLOWED_JITTER_MS) {
+                emit("FAILED: Unstable")
                 return null
             }
 
-            currentCoroutineContext().ensureActive()
-            val dlFormatted = String.format(java.util.Locale.US, "%.2f", dlMbps)
-            emit("DL: $dlFormatted Mbps | Testing UL...")
-            val ulMbps = measureUpload(client, ulUrl, ulBytes, stallTimeoutMs)
-            if (ulMbps <= 0.0) {
-                emit("FAILED: UL Stalled")
-                return null
-            }
-
-            val ulFormatted = String.format(java.util.Locale.US, "%.2f", ulMbps)
-            emit("DL: $dlFormatted Mbps | UL: $ulFormatted Mbps")
-            return SpeedMetrics(dlMbps = dlMbps, ulMbps = ulMbps)
+            emit("Ping: ${avgDelayMs}ms | Jitter: ${jitterMs}ms")
+            return SpeedMetrics(avgDelayMs = avgDelayMs, jitterMs = jitterMs)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "RealSpeedtest failed for $guid", e)
-            val msg = e.message?.take(28) ?: "Connection error"
-            emit("FAILED: $msg")
+            emit("FAILED")
             return null
         } finally {
+            try {
+                client?.connectionPool?.evictAll()
+            } catch (_: Exception) {
+            }
             try {
                 if (controller?.isRunning == true) {
                     controller.stopLoop()
@@ -458,7 +445,21 @@ object RealSpeedtestUtil {
         }
     }
 
-    private suspend fun waitForLocalPortReady(port: Int, maxWaitMs: Long = PORT_READY_MAX_WAIT_MS) {
+    private fun resolveDelayTestUrl(): String {
+        val configured = SettingsManager.getDelayTestUrl().trim()
+        return if (configured.startsWith("http://", ignoreCase = true) ||
+            configured.startsWith("https://", ignoreCase = true)
+        ) {
+            configured
+        } else {
+            DEFAULT_DELAY_TEST_URL
+        }
+    }
+
+    private suspend fun waitForLocalPortReady(
+        port: Int,
+        maxWaitMs: Long = PORT_READY_MAX_WAIT_MS
+    ): Boolean {
         val deadlineNs = System.nanoTime() + maxWaitMs * 1_000_000L
         while (System.nanoTime() < deadlineNs) {
             currentCoroutineContext().ensureActive()
@@ -466,90 +467,45 @@ object RealSpeedtestUtil {
                 Socket().use { socket ->
                     socket.connect(InetSocketAddress("127.0.0.1", port), 40)
                 }
-                return
+                return true
             } catch (_: IOException) {
-                kotlinx.coroutines.delay(25)
+                delay(25)
             }
         }
+        return false
     }
 
-    private fun measureDownload(
-        client: OkHttpClient,
-        dlUrl: String,
-        dlBytes: Long,
-        stallTimeoutMs: Long
-    ): Double {
-        val req = Request.Builder()
-            .url(dlUrl)
+    private suspend fun measureSingleHttpDelay(client: OkHttpClient, url: String): Long {
+        val request = Request.Builder()
+            .url(url)
+            .get()
             .header("User-Agent", "Mozilla/5.0")
-            .build()
-
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return -1.0
-            val body = resp.body ?: return -1.0
-            val source = body.source()
-            val buffer = ByteArray(16384)
-            var totalRead = 0L
-            val startNs = System.nanoTime()
-            var lastProgressNs = startNs
-
-            while (true) {
-                val read = source.read(buffer)
-                val nowNs = System.nanoTime()
-                if (read == -1) break
-                if (read > 0) {
-                    totalRead += read
-                    lastProgressNs = nowNs
-                } else if ((nowNs - lastProgressNs) / 1_000_000L > stallTimeoutMs) {
-                    return -1.0
-                }
-            }
-            val elapsedSec = (System.nanoTime() - startNs) / 1_000_000_000.0
-            val minExpectedBytes = minOf(65536L, dlBytes / 2L).coerceAtLeast(1024L)
-            if (totalRead < minExpectedBytes || elapsedSec <= 0.0) return -1.0
-            return (totalRead * 8.0) / (elapsedSec * 1_000_000.0)
-        }
-    }
-
-    private fun measureUpload(
-        client: OkHttpClient,
-        ulUrl: String,
-        ulBytes: Long,
-        stallTimeoutMs: Long
-    ): Double {
-        val chunk = ByteArray(16384) { 0x41 }
-        val uploadBody = object : RequestBody() {
-            override fun contentType() = "application/octet-stream".toMediaType()
-            override fun contentLength(): Long = ulBytes
-            override fun writeTo(sink: BufferedSink) {
-                var written = 0L
-                var lastProgressNs = System.nanoTime()
-                while (written < ulBytes) {
-                    val toWrite = minOf(chunk.size.toLong(), ulBytes - written).toInt()
-                    sink.write(chunk, 0, toWrite)
-                    sink.flush()
-                    written += toWrite
-                    val nowNs = System.nanoTime()
-                    if ((nowNs - lastProgressNs) / 1_000_000L > stallTimeoutMs) {
-                        throw IOException("Upload stalled")
-                    }
-                    lastProgressNs = nowNs
-                }
-            }
-        }
-
-        val req = Request.Builder()
-            .url(ulUrl)
-            .post(uploadBody)
-            .header("User-Agent", "Mozilla/5.0")
+            .header("Cache-Control", "no-cache")
+            .header("Connection", "close")
             .build()
 
         val startNs = System.nanoTime()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return -1.0
-            val elapsedSec = (System.nanoTime() - startNs) / 1_000_000_000.0
-            if (elapsedSec <= 0.0) return -1.0
-            return (ulBytes * 8.0) / (elapsedSec * 1_000_000.0)
+        val call = client.newCall(request)
+        return suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation {
+                call.cancel()
+            }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (continuation.isActive) {
+                        continuation.resume(-1L)
+                    }
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use { resp ->
+                        val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+                        if (continuation.isActive) {
+                            continuation.resume(if (resp.isSuccessful) elapsedMs else -1L)
+                        }
+                    }
+                }
+            })
         }
     }
 }
