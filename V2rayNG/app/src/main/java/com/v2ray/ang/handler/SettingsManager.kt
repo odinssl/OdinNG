@@ -494,6 +494,13 @@ object SettingsManager {
             ?: AppConfig.DEFAULT_SPEEDTEST_UL_URL
     }
 
+    fun isSpeedtestShowSpeedValues(): Boolean {
+        return MmkvManager.decodeSettingsBool(
+            AppConfig.PREF_SPEEDTEST_SHOW_SPEED_VALUES,
+            AppConfig.DEFAULT_SPEEDTEST_SHOW_SPEED_VALUES
+        )
+    }
+
     /**
      * Retrieves the currently selected VPN interface address configuration.
      * This method reads the user's preference for VPN interface addressing and returns

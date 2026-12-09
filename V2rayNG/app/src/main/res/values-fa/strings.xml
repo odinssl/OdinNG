@@ -602,6 +602,8 @@
         <item>بیشترین دانلود (DL)</item>
         <item>بیشترین مجموع (DL + UL)</item>
     </string-array>
+    <string name="title_pref_speedtest_show_speed_values">نمایش سرعت دانلود و آپلود</string>
+    <string name="summary_pref_speedtest_show_speed_values">نمایش اعداد سرعت دانلود و آپلود به‌جای Approved و Failed</string>
     <string name="title_pref_speedtest_dl_kb">حجم تست دانلود (کیلوبایت)</string>
     <string name="title_pref_speedtest_ul_kb">حجم تست آپلود (کیلوبایت)</string>
     <string name="title_pref_speedtest_precheck_enabled">پیش‌فیلتر سریع و موازی</string>

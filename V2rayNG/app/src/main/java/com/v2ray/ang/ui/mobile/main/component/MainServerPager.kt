@@ -605,7 +605,7 @@ private fun ServerListItem(
         stringResource(R.string.server_test_delay_value, row.testDelayMillis)
     }
     val isResultError = if (realSpeedText != null) {
-        realSpeedText.startsWith("FAILED") || realSpeedText.contains("Stalled")
+        realSpeedText.startsWith("FAILED", ignoreCase = true) || realSpeedText.contains("Stalled", ignoreCase = true)
     } else {
         row.testDelayMillis < 0L
     }

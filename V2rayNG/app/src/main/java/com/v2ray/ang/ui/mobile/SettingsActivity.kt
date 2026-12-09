@@ -48,6 +48,7 @@ import com.v2ray.ang.ui.mobile.compose.SettingsSwitchItem
 import com.v2ray.ang.ui.mobile.compose.ThemeManager
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.util.RealSpeedtestUtil
 import com.v2ray.ang.util.Utils
 import com.v2ray.ang.vm.SettingsViewModel
 import kotlinx.coroutines.launch
@@ -171,6 +172,10 @@ fun SettingsScreen(
     var speedtestSelectionMode by rememberMmkvString(
         AppConfig.PREF_SPEEDTEST_SELECTION_MODE,
         AppConfig.DEFAULT_SPEEDTEST_SELECTION_MODE
+    )
+    var speedtestShowSpeedValues by rememberMmkvBool(
+        AppConfig.PREF_SPEEDTEST_SHOW_SPEED_VALUES,
+        AppConfig.DEFAULT_SPEEDTEST_SHOW_SPEED_VALUES
     )
     var speedtestDlKb by rememberMmkvString(
         AppConfig.PREF_SPEEDTEST_DL_KB,
@@ -710,6 +715,15 @@ fun SettingsScreen(
                     selectedValue = speedtestSelectionMode,
                     onSelected = { speedtestSelectionMode = it }
                 )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.title_pref_speedtest_show_speed_values),
+                    summary = stringResource(R.string.summary_pref_speedtest_show_speed_values),
+                    checked = speedtestShowSpeedValues,
+                    onCheckedChange = {
+                        speedtestShowSpeedValues = it
+                        RealSpeedtestUtil.refreshDisplayedResults(it)
+                    }
+                )
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_speedtest_dl_kb),
                     value = speedtestDlKb,
@@ -787,6 +801,8 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.summary_pref_speedtest_reset_defaults),
                     onClick = {
                         speedtestSelectionMode = AppConfig.DEFAULT_SPEEDTEST_SELECTION_MODE
+                        speedtestShowSpeedValues = AppConfig.DEFAULT_SPEEDTEST_SHOW_SPEED_VALUES
+                        RealSpeedtestUtil.refreshDisplayedResults(AppConfig.DEFAULT_SPEEDTEST_SHOW_SPEED_VALUES)
                         speedtestDlKb = AppConfig.DEFAULT_SPEEDTEST_DL_KB
                         speedtestUlKb = AppConfig.DEFAULT_SPEEDTEST_UL_KB
                         speedtestPrecheckEnabled = AppConfig.DEFAULT_SPEEDTEST_PRECHECK_ENABLED

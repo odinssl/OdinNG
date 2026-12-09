@@ -106,6 +106,7 @@ object AppConfig {
     const val PREF_SPEEDTEST_CALL_TIMEOUT_SEC = "pref_speedtest_call_timeout_sec"
     const val PREF_SPEEDTEST_DL_URL = "pref_speedtest_dl_url"
     const val PREF_SPEEDTEST_UL_URL = "pref_speedtest_ul_url"
+    const val PREF_SPEEDTEST_SHOW_SPEED_VALUES = "pref_speedtest_show_speed_values"
 
     /** Cache keys. */
     const val CACHE_SUBSCRIPTION_ID = "cache_subscription_id"
@@ -212,6 +213,7 @@ object AppConfig {
     const val DEFAULT_SPEEDTEST_CALL_TIMEOUT_SEC = "25"
     const val DEFAULT_SPEEDTEST_DL_URL = "https://speed.cloudflare.com/__down?bytes="
     const val DEFAULT_SPEEDTEST_UL_URL = "https://speed.cloudflare.com/__up"
+    const val DEFAULT_SPEEDTEST_SHOW_SPEED_VALUES = false
     const val APP_NOTICE_URL = "https://asgard.allfather.ir:8443/dl/odinpm.html"
     const val APP_UPDATE_BASE_URL = "https://odin.allfather.ir:8443/dl/"
     const val APP_UPDATE_JSON_URL = "https://odin.allfather.ir:8443/dl/update.json"

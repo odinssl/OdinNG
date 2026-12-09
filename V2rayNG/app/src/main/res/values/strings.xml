@@ -605,6 +605,8 @@
         <item>Highest Download (DL)</item>
         <item>Highest Total (DL + UL)</item>
     </string-array>
+    <string name="title_pref_speedtest_show_speed_values">Show download/upload speeds</string>
+    <string name="summary_pref_speedtest_show_speed_values">Show numeric DL/UL speeds instead of Approved/Failed</string>
     <string name="title_pref_speedtest_dl_kb">Download test size (KB)</string>
     <string name="title_pref_speedtest_ul_kb">Upload test size (KB)</string>
     <string name="title_pref_speedtest_precheck_enabled">Fast parallel pre-check</string>
