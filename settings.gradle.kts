@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Odin v2rayNG"
+rootProject.name = "ODINSSL"
 include(":app")

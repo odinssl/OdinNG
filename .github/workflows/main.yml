@@ -46,6 +46,7 @@ jobs:
           if [ -d custom-repo/V2rayNG/app/src/test/java ]; then
             rm -rf base-repo/V2rayNG/app/src/test/java base-repo/V2rayNG/app/src/test/kotlin
           fi
+          rm -f base-repo/V2rayNG/app/src/main/res/mipmap-*/ic_launcher.webp base-repo/V2rayNG/app/src/main/res/mipmap-*/ic_launcher_round.webp
           cp -rf custom-repo/V2rayNG/* base-repo/V2rayNG/
           find "$GITHUB_WORKSPACE/base-repo/V2rayNG/app/src/main/java/com/v2ray/ang/ui/tv" -name "*.kt" -exec sed -i 's/private fun TvDialogButton/internal fun TvDialogButton/g' {} +
           ls -la base-repo/V2rayNG/app/build.gradle.kts
@@ -132,7 +133,7 @@ jobs:
           print(f"Patched version: {base_vn} ({base_vc}) -> {new_vn} ({new_vc})")
           PY
           STRINGS_FILE="$GITHUB_WORKSPACE/base-repo/V2rayNG/app/src/main/res/values/strings.xml"
-          sed -i 's/<string name="app_name">v2rayNG<\/string>/<string name="app_name">Odin v2rayNG<\/string>/g' "$STRINGS_FILE"
+          sed -i 's/<string name="app_name">v2rayNG<\/string>/<string name="app_name">ODINSSL<\/string>/g' "$STRINGS_FILE"
           if [ -f "$GITHUB_WORKSPACE/base-repo/compile-hevtun.sh" ]; then
             cd "$GITHUB_WORKSPACE/base-repo"
             bash compile-hevtun.sh

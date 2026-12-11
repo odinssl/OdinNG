@@ -1,36 +1,41 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,13 +49,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,10 +72,9 @@ import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.extension.nullIfBlank
 import com.v2ray.ang.handler.AngConfigManager
-import com.v2ray.ang.ui.mobile.compose.ItemDivider
 import com.v2ray.ang.ui.mobile.compose.ReorderableGridItem
-import com.v2ray.ang.ui.mobile.compose.ReorderableListItem
 import com.v2ray.ang.ui.mobile.compose.colorConfigType
+import com.v2ray.ang.ui.mobile.compose.colorOdinActiveDot
 import com.v2ray.ang.ui.mobile.compose.colorPing
 import com.v2ray.ang.ui.mobile.compose.colorPingRed
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
@@ -75,7 +83,6 @@ import com.v2ray.ang.util.RealSpeedtestUtil
 import com.v2ray.ang.vm.MainViewModel
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
-import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.math.abs
 
 private val GROUP_SUFFIX_REGEX = Regex("^(.*?)\\s+C\\d+\\b.*$")
@@ -191,7 +198,8 @@ fun GroupPagerPage(
     onShareServer: (String, ProfileItem) -> Unit,
     onMoreServer: (String, ProfileItem) -> Unit,
     onRemoveServer: (String, String) -> Unit,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    headerContent: (@Composable (hasServers: Boolean) -> Unit)? = null
 ) {
     val groupStateFlow = remember(groupId) {
         mainViewModel.serverGroupState(groupId)
@@ -234,7 +242,8 @@ fun GroupPagerPage(
         onMoveServer = { from, to ->
             mainViewModel.onAction(MainAction.MoveServer(groupId, from, to))
         },
-        contentPadding = contentPadding
+        contentPadding = contentPadding,
+        headerContent = headerContent
     )
 }
 
@@ -263,7 +272,8 @@ private fun ServerListPage(
     onDisconnect: () -> Unit,
     onLocateHandled: () -> Unit,
     onMoveServer: (String, String) -> Unit,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    headerContent: (@Composable (hasServers: Boolean) -> Unit)? = null
 ) {
     fun move(from: Any?, to: Any?) {
         if (from is String && to is String) onMoveServer(from, to)
@@ -289,12 +299,25 @@ private fun ServerListPage(
                 .verticalScrollbar(gridState),
             contentPadding = contentPadding
         ) {
+            if (headerContent != null) {
+                item(key = "hero_header", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        headerContent(serverRows.isNotEmpty())
+                    }
+                }
+            }
+
+            if (serverRows.isEmpty()) {
+                item(key = "empty_profiles", span = { GridItemSpan(maxLineSpan) }) {
+                    EmptyProfilesCard()
+                }
+            }
+
             itemsIndexed(items = serverRows, key = { _, item -> item.guid }) { _, row ->
                 val content: @Composable () -> Unit = {
-                    ServerItemColumn(
+                    ServerGridCard(
                         row = row,
                         isSelected = row.guid == selectedGuid,
-                        doubleColumnDisplay = true,
                         actions = actions
                     )
                 }
@@ -341,39 +364,277 @@ private fun ServerListPage(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScrollbar(listState),
+            horizontalAlignment = Alignment.CenterHorizontally,
             contentPadding = contentPadding
         ) {
+            if (headerContent != null) {
+                item(key = "hero_header") {
+                    headerContent(serverRows.isNotEmpty())
+                }
+            }
+
             items(items = notices, key = { "notice_${it.guid}" }) { notice ->
                 NoticeBannerCard(notice = notice)
             }
 
-            categories.forEach { category ->
-                item(key = "header_${category.groupName}") {
-                    CategoryHeaderRow(
-                        category = category,
-                        onToggleExpand = { onToggleGroupExpand(category.groupName) },
-                        onQuickConnect = {
-                            onQuickConnectGroup(
-                                category.groupName,
-                                category.rows.map { it.guid }
-                            )
-                        },
-                        onDisconnect = onDisconnect
+            if (categories.isEmpty()) {
+                item(key = "empty_profiles") {
+                    EmptyProfilesCard()
+                }
+            }
+
+            items(
+                items = categories,
+                key = { category -> "category_${category.groupName}" }
+            ) { category ->
+                StreisandCategoryCard(
+                    category = category,
+                    selectedGuid = selectedGuid,
+                    actions = actions,
+                    onToggleExpand = { onToggleGroupExpand(category.groupName) },
+                    onQuickConnect = {
+                        onQuickConnectGroup(
+                            category.groupName,
+                            category.rows.map { it.guid }
+                        )
+                    },
+                    onDisconnect = onDisconnect
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun EmptyProfilesCard(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 560.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.65f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Image(
+                painter = painterResource(R.drawable.img_odinssl_logo),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.home_empty_profiles_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.home_empty_profiles_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun NoticeBannerCard(notice: ServerRowUiModel) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 560.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.primaryContainer.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f))
+    ) {
+        Text(
+            text = notice.remarks,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurface
+        )
+    }
+}
+
+/**
+ * Streisand-inspired unified rounded category card:
+ * Header shows category name, count badge, live status, Quick-Connect / Disconnect buttons,
+ * and expand chevron; expanding reveals clean profile rows separated by hairline dividers.
+ */
+@Composable
+private fun StreisandCategoryCard(
+    category: ServerCategoryGroup,
+    selectedGuid: String?,
+    actions: ServerRowActions,
+    onToggleExpand: () -> Unit,
+    onQuickConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (category.isExpanded) 180f else 0f,
+        label = "categoryChevron"
+    )
+    val isTesting = category.statusText == "Testing..."
+    val isError = category.statusText == "No working config"
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 560.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceContainer,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (category.isActive) {
+                colorPing.copy(alpha = 0.55f)
+            } else {
+                colors.outlineVariant.copy(alpha = 0.65f)
+            }
+        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Card Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp)
+                    .background(
+                        if (category.isActive) {
+                            colorPing.copy(alpha = 0.08f)
+                        } else {
+                            Color.Transparent
+                        }
                     )
-                    ItemDivider()
+                    .clickable(onClick = onToggleExpand)
+                    .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
+                    .testTag("category_card_header_${category.groupName}"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (category.isActive) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(colorPing)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = category.groupName,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.surfaceContainerHigh)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "${category.rows.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (category.statusText.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = category.statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = when {
+                                isError -> colorPingRed
+                                isTesting -> colors.primary
+                                else -> colorPing
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
-                if (category.isExpanded) {
-                    itemsIndexed(
-                        items = category.rows,
-                        key = { _, item -> item.guid }
-                    ) { _, row ->
-                        ServerItemRow(
+                IconButton(
+                    onClick = onQuickConnect,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("category_quick_connect_${category.groupName}")
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_play_24dp),
+                        contentDescription = "Quick Connect",
+                        tint = colors.primary,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onDisconnect,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("category_disconnect_${category.groupName}")
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_stop_24dp),
+                        contentDescription = "Disconnect",
+                        tint = colorPingRed,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Icon(
+                    painter = painterResource(R.drawable.ic_expand_more_24dp),
+                    contentDescription = if (category.isExpanded) "Collapse" else "Expand",
+                    modifier = Modifier
+                        .padding(start = 2.dp, end = 6.dp)
+                        .size(22.dp)
+                        .rotate(chevronRotation),
+                    tint = colors.primary
+                )
+            }
+
+            // Expandable Profile List inside the card
+            AnimatedVisibility(
+                visible = category.isExpanded,
+                enter = expandVertically(),
+                exit = shrinkVertically()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    category.rows.forEachIndexed { index, row ->
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = if (index == 0) 0.dp else 28.dp),
+                            thickness = 0.6.dp,
+                            color = colors.outlineVariant.copy(alpha = 0.55f)
+                        )
+                        StreisandServerRow(
                             row = row,
                             isSelected = row.guid == selectedGuid,
                             actions = actions
                         )
-                        ItemDivider()
                     }
                 }
             }
@@ -382,221 +643,13 @@ private fun ServerListPage(
 }
 
 @Composable
-private fun NoticeBannerCard(notice: ServerRowUiModel) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                shape = RoundedCornerShape(10.dp)
-            ),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-    ) {
-        Text(
-            text = notice.remarks,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-    }
-}
-
-@Composable
-private fun CategoryHeaderRow(
-    category: ServerCategoryGroup,
-    onToggleExpand: () -> Unit,
-    onQuickConnect: () -> Unit,
-    onDisconnect: () -> Unit,
-) {
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (category.isExpanded) 0f else -90f,
-        label = "categoryChevron"
-    )
-    val isTesting = category.statusText == "Testing..."
-    val isError = category.statusText == "No working config"
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .background(
-                if (category.isActive) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
-                } else {
-                    MaterialTheme.colorScheme.surface
-                }
-            )
-            .clickable { onToggleExpand() },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier
-                .width(10.dp)
-                .fillMaxHeight()
-        ) {
-            if (category.isActive) {
-                Row {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        Modifier
-                            .width(4.dp)
-                            .fillMaxHeight()
-                            .padding(vertical = 8.dp)
-                            .background(colorPing)
-                    )
-                }
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 8.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = category.groupName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "${category.rows.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            if (category.statusText.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = category.statusText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = when {
-                        isError -> colorPingRed
-                        isTesting -> MaterialTheme.colorScheme.primary
-                        else -> colorPing
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        IconButton(onClick = onQuickConnect, modifier = Modifier.size(38.dp)) {
-            Icon(
-                painterResource(R.drawable.ic_play_24dp),
-                contentDescription = "Quick Connect",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-
-        IconButton(onClick = onDisconnect, modifier = Modifier.size(38.dp)) {
-            Icon(
-                painterResource(R.drawable.ic_stop_24dp),
-                contentDescription = "Disconnect",
-                tint = colorPingRed,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-
-        Icon(
-            painter = painterResource(R.drawable.ic_expand_more_24dp),
-            contentDescription = if (category.isExpanded) "Collapse" else "Expand",
-            modifier = Modifier
-                .padding(end = 10.dp)
-                .size(22.dp)
-                .rotate(chevronRotation),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun LocateTargetEffect(
-    target: LocateTarget?,
-    rows: List<ServerRowUiModel>,
-    state: LazyListState,
-    onHandled: () -> Unit,
-) {
-    if (target == null) return
-    LaunchedEffect(target, rows) {
-        val index = rows.indexOfFirst { it.guid == target.serverGuid }
-        if (index < 0) return@LaunchedEffect
-        state.scrollToItem(index, -state.layoutInfo.viewportSize.height / 3)
-        onHandled()
-    }
-}
-
-@Composable
-private fun LocateTargetEffect(
-    target: LocateTarget?,
-    rows: List<ServerRowUiModel>,
-    state: LazyGridState,
-    onHandled: () -> Unit,
-) {
-    if (target == null) return
-    LaunchedEffect(target, rows) {
-        val index = rows.indexOfFirst { it.guid == target.serverGuid }
-        if (index < 0) return@LaunchedEffect
-        state.scrollToItem(index, -state.layoutInfo.viewportSize.height / 3)
-        onHandled()
-    }
-}
-
-@Composable
-private fun ServerItemRow(
+private fun StreisandServerRow(
     row: ServerRowUiModel,
     isSelected: Boolean,
-    actions: ServerRowActions
-) {
-    ServerListItem(
-        row = row,
-        isSelected = isSelected,
-        doubleColumnDisplay = false,
-        actions = actions
-    )
-}
-
-@Composable
-private fun ServerItemColumn(
-    row: ServerRowUiModel,
-    isSelected: Boolean,
-    doubleColumnDisplay: Boolean,
-    actions: ServerRowActions
-) {
-    Column {
-        ServerListItem(
-            row = row,
-            isSelected = isSelected,
-            doubleColumnDisplay = doubleColumnDisplay,
-            actions = actions
-        )
-        ItemDivider()
-    }
-}
-
-@Composable
-private fun ServerListItem(
-    row: ServerRowUiModel,
-    isSelected: Boolean,
-    doubleColumnDisplay: Boolean,
     actions: ServerRowActions
 ) {
     val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
     val realSpeedMap by RealSpeedtestUtil.resultsFlow.collectAsStateWithLifecycle()
     val realSpeedText = realSpeedMap[row.guid]
     val testResult = realSpeedText ?: if (row.testDelayMillis == 0L) {
@@ -614,144 +667,226 @@ private fun ServerListItem(
     } else {
         null
     }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
+            .defaultMinSize(minHeight = 62.dp)
+            .background(
+                if (isSelected) colors.primary.copy(alpha = 0.09f) else Color.Transparent
+            )
             .semantics {
                 if (selectedStateDescription != null) {
                     stateDescription = selectedStateDescription
                 }
             }
             .clickable { actions.select(row.guid) }
+            .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        // Active dot indicator (inspired by Streisand's yellow active marker)
         Box(
-            Modifier
-                .width(10.dp)
-                .fillMaxHeight()
+            modifier = Modifier.width(14.dp),
+            contentAlignment = Alignment.Center
         ) {
             if (isSelected) {
-                Row {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        Modifier
-                            .width(4.dp)
-                            .fillMaxHeight()
-                            .padding(vertical = 10.dp)
-                            .background(MaterialTheme.colorScheme.primary)
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(colorOdinActiveDot)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = row.remarks,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    lineBreak = LineBreak.Paragraph
+                ),
+                color = colors.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = row.typeDescription.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        letterSpacing = 0.4.sp
+                    ),
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (testResult.isNotBlank()) {
+                    Text(
+                        text = testResult,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = if (isResultError) colorPingRed else colorPing,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
 
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+        // Compact inline actions: Connect, Real Speedtest, and Streisand-style Info/More
+        IconButton(
+            onClick = { actions.connect(row.guid) },
+            modifier = Modifier.size(38.dp)
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    row.remarks,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Paragraph),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (doubleColumnDisplay) {
-                    IconButton(onClick = { actions.more(row.guid, row.profile) }, Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_more_vert_24dp),
-                            stringResource(R.string.acc_more),
-                            Modifier.size(24.dp)
-                        )
-                    }
-                } else {
-                    IconButton(onClick = { actions.connect(row.guid) }, Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_play_24dp),
-                            "Connect",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    IconButton(onClick = { RealSpeedtestUtil.testSingleAsync(context, row.guid) }, Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_stopwatch_24dp),
-                            stringResource(R.string.acc_real_speedtest),
-                            Modifier.size(22.dp)
-                        )
-                    }
-                    IconButton(onClick = { actions.share(row.guid, row.profile) }, Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_share_24dp),
-                            stringResource(R.string.title_configuration_share),
-                            Modifier.size(22.dp)
-                        )
-                    }
-                    IconButton(onClick = { actions.edit(row.guid, row.profile) }, Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_edit_24dp),
-                            stringResource(R.string.acc_edit),
-                            Modifier.size(22.dp)
-                        )
-                    }
-                    IconButton(onClick = { actions.remove(row.guid, row.remarks) }, Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_delete_24dp),
-                            stringResource(R.string.acc_delete),
-                            Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (row.subscriptionBadge.isNotBlank()) {
+            Icon(
+                painterResource(R.drawable.ic_play_24dp),
+                contentDescription = "Connect",
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        IconButton(
+            onClick = { RealSpeedtestUtil.testSingleAsync(context, row.guid) },
+            modifier = Modifier.size(38.dp)
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_stopwatch_24dp),
+                contentDescription = stringResource(R.string.acc_real_speedtest),
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        IconButton(
+            onClick = { actions.more(row.guid, row.profile) },
+            modifier = Modifier.size(38.dp)
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_info_outline_24dp),
+                contentDescription = stringResource(R.string.acc_more),
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ServerGridCard(
+    row: ServerRowUiModel,
+    isSelected: Boolean,
+    actions: ServerRowActions
+) {
+    val colors = MaterialTheme.colorScheme
+    val realSpeedMap by RealSpeedtestUtil.resultsFlow.collectAsStateWithLifecycle()
+    val realSpeedText = realSpeedMap[row.guid]
+    val testResult = realSpeedText ?: if (row.testDelayMillis == 0L) {
+        ""
+    } else {
+        stringResource(R.string.server_test_delay_value, row.testDelayMillis)
+    }
+    val isResultError = if (realSpeedText != null) {
+        realSpeedText.startsWith("FAILED", ignoreCase = true) || realSpeedText.contains("Stalled", ignoreCase = true)
+    } else {
+        row.testDelayMillis < 0L
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(6.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceContainer,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isSelected) colorOdinActiveDot.copy(alpha = 0.7f) else colors.outlineVariant.copy(alpha = 0.65f)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { actions.select(row.guid) }
+                .padding(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isSelected) {
                     Box(
-                        Modifier
-                            .size(24.dp)
+                        modifier = Modifier
+                            .size(7.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                        Alignment.Center
-                    ) {
-                        Text(
-                            row.subscriptionBadge.uppercase(),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                            .background(colorOdinActiveDot)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
                 Text(
-                    row.statistics,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = row.remarks,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                IconButton(
+                    onClick = { actions.more(row.guid, row.profile) },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_info_outline_24dp),
+                        contentDescription = stringResource(R.string.acc_more),
+                        tint = colors.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    row.typeDescription,
-                    modifier = Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.bodySmall,
+                    text = row.typeDescription.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
                     color = colorConfigType,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    testResult,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isResultError) colorPingRed else colorPing,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (testResult.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = testResult,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isResultError) colorPingRed else colorPing,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun LocateTargetEffect(
+    target: LocateTarget?,
+    rows: List<ServerRowUiModel>,
+    state: LazyGridState,
+    onHandled: () -> Unit,
+) {
+    if (target == null) return
+    LaunchedEffect(target, rows) {
+        val index = rows.indexOfFirst { it.guid == target.serverGuid }
+        if (index < 0) return@LaunchedEffect
+        state.scrollToItem(index, -state.layoutInfo.viewportSize.height / 3)
+        onHandled()
     }
 }
 

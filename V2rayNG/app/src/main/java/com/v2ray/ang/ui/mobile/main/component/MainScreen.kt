@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
@@ -17,7 +20,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,19 +30,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.dto.entities.ProfileItem
-import com.v2ray.ang.vm.MainViewModel
-import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
+import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.vm.MainViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @Composable
 fun MainScreen(
@@ -57,7 +60,6 @@ fun MainScreen(
     val confirmRemove = uiState.confirmRemove
     val shareQRCodeBitmap = uiState.shareQRCodeBitmap
 
-    val isDarkTheme = LocalDarkTheme.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showSearch by rememberSaveable { mutableStateOf(false) }
@@ -70,6 +72,36 @@ fun MainScreen(
     }
     var showUpdateSubDialog by remember { mutableStateOf(false) }
     var showNoticeDialog by remember { mutableStateOf(false) }
+
+    // Live Streisand-style connection timer that ticks while the VPN service is active.
+    var connectedStartTimeMs by rememberSaveable { mutableLongStateOf(0L) }
+    var elapsedSeconds by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(isRunning) {
+        if (isRunning) {
+            if (connectedStartTimeMs == 0L) {
+                connectedStartTimeMs = System.currentTimeMillis()
+            }
+            while (true) {
+                elapsedSeconds = ((System.currentTimeMillis() - connectedStartTimeMs) / 1000L).coerceAtLeast(0L)
+                delay(1000L)
+            }
+        } else {
+            connectedStartTimeMs = 0L
+            elapsedSeconds = 0L
+        }
+    }
+
+    val connectionDurationText = remember(elapsedSeconds) {
+        val hours = elapsedSeconds / 3600L
+        val minutes = (elapsedSeconds % 3600L) / 60L
+        val seconds = elapsedSeconds % 60L
+        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+    }
+
+    val selectedServerRemarks = remember(selectedGuid, groups) {
+        selectedGuid?.let { MmkvManager.decodeServerConfig(it)?.remarks }
+    }
 
     var shareTarget by remember { mutableStateOf<Triple<String, ProfileItem, Boolean>?>(null) }
     val removeServer: (String, String) -> Unit = { guid, profileName ->
@@ -95,8 +127,6 @@ fun MainScreen(
     }
 
     val latestGroups by rememberUpdatedState(groups)
-    // Height of the floating connection bar, so the server lists can scroll clear of it.
-    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }
@@ -174,6 +204,7 @@ fun MainScreen(
         }
     ) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
             topBar = {
                 MainTopBar(
@@ -206,23 +237,31 @@ fun MainScreen(
                     onNoticeClick = { showNoticeDialog = true }
                 )
             },
-            floatingActionButton = {},
+            bottomBar = {
+                MainBottomBar(
+                    onHomeClick = {
+                        if (showSearch) {
+                            onAction(MainAction.Search(""))
+                            showSearch = false
+                        }
+                    },
+                    onNavigate = onNavigate
+                )
+            }
         ) { innerPadding ->
             val layoutDirection = LocalLayoutDirection.current
-            val bottomBarHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
 
-            Box(Modifier.fillMaxSize()) {
-            if (groups.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        // No bottom padding: the lists run behind the floating connection bar.
-                        .padding(
-                            start = innerPadding.calculateStartPadding(layoutDirection),
-                            top = innerPadding.calculateTopPadding(),
-                            end = innerPadding.calculateEndPadding(layoutDirection)
-                        )
-                ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        top = innerPadding.calculateTopPadding(),
+                        end = innerPadding.calculateEndPadding(layoutDirection),
+                        bottom = innerPadding.calculateBottomPadding()
+                    )
+            ) {
+                if (groups.isNotEmpty()) {
                     if (groups.size > 1) {
                         GroupTabBar(
                             groups = groups,
@@ -273,25 +312,41 @@ fun MainScreen(
                                 shareTarget = Triple(guid, profile, true)
                             },
                             onRemoveServer = removeServer,
-                            contentPadding = PaddingValues(
-                                start = 0.dp,
-                                top = 0.dp,
-                                end = 0.dp,
-                                bottom = bottomBarHeight + 8.dp
-                            )
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
+                            headerContent = { hasServers ->
+                                OdinHomeHeroDeck(
+                                    connectionDurationText = connectionDurationText,
+                                    statusDisplayText = displayText,
+                                    selectedServerRemarks = selectedServerRemarks,
+                                    isRunning = isRunning,
+                                    onAction = onAction,
+                                    onNavigate = onNavigate,
+                                    showSortStrip = hasServers
+                                )
+                            }
                         )
                     }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            OdinHomeHeroDeck(
+                                connectionDurationText = connectionDurationText,
+                                statusDisplayText = displayText,
+                                selectedServerRemarks = selectedServerRemarks,
+                                isRunning = isRunning,
+                                onAction = onAction,
+                                onNavigate = onNavigate,
+                                showSortStrip = false
+                            )
+                            EmptyProfilesCard()
+                        }
+                    }
                 }
-            }
-                MainBottomBar(
-                    displayText = displayText,
-                    isRunning = isRunning,
-                    isDarkTheme = isDarkTheme,
-                    onAction = onAction,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .onSizeChanged { bottomBarHeightPx = it.height }
-                )
             }
         }
     }

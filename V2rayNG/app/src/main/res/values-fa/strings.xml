@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">v2rayNG</string>
+    <string name="app_name" translatable="false">ODINSSL</string>
     <string name="app_widget_name">تعویض</string>
     <string name="app_tile_name">تعویض</string>
     <string name="app_tile_first_use">برای اولین استفاده از این قابلیت، لطفاً ابتدا از داخل برنامه یک سرور اضافه کنید</string>
@@ -635,5 +635,17 @@
     <string name="update_downloading_started">دانلود نسخه جدید شروع شد؛ پس از پایان از نوار اعلان نصب کنید.</string>
     <string name="update_notification_channel_name">به‌روزرسانی برنامه</string>
     <string name="update_notification_title">نسخه جدید آماده است: v%1$s</string>
-    <string name="update_notification_body">برای دانلود آخرین نسخه Odin v2rayNG ضربه بزنید.</string>
+    <string name="update_notification_body">برای دانلود آخرین نسخه ODINSSL ضربه بزنید.</string>
+    <string name="home_connection_time">مدت زمان اتصال</string>
+    <string name="home_status_connected">متصل</string>
+    <string name="home_status_disconnected">قطع شده</string>
+    <string name="home_no_server_selected">یک سرور از لیست زیر انتخاب کنید</string>
+    <string name="home_sort_by">مرتب‌سازی</string>
+    <string name="home_nav_home">خانه</string>
+    <string name="home_nav_subscriptions">اشتراک‌ها</string>
+    <string name="home_nav_settings">تنظیمات</string>
+    <string name="home_quick_subscriptions">اشتراک‌ها</string>
+    <string name="home_quick_routing">مسیریابی</string>
+    <string name="home_empty_profiles_title">هنوز سروری اضافه نشده است</string>
+    <string name="home_empty_profiles_hint">برای افزودن اشتراک یا کانفیگ، روی دکمه + در نوار بالا بزنید</string>
 </resources>
