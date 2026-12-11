@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -64,8 +63,8 @@ import com.v2ray.ang.ui.mobile.main.MainAction
  * - Monospace connection timer
  * - Luminous squircle dock & circular power button with ambient Nordic cyan/emerald aura
  * - Interactive status capsule (tapping tests current server delay)
- * - Grouped quick-access card for Subscriptions and Routing
- * - Sort action strip above the collapsible server groups
+ * - Active server subtitle ("Connected to <config>")
+ * - Prominent "Tap to Update Subscription" action button
  */
 @Composable
 fun OdinHomeHeroDeck(
@@ -74,8 +73,7 @@ fun OdinHomeHeroDeck(
     selectedServerRemarks: String?,
     isRunning: Boolean,
     onAction: (MainAction) -> Unit,
-    onNavigate: (MainDestination) -> Unit,
-    showSortStrip: Boolean,
+    onUpdateSubscriptionClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -118,7 +116,7 @@ fun OdinHomeHeroDeck(
     ) {
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Connection Timer Header (Streisand-style)
+        // Connection Timer Header
         Text(
             text = stringResource(R.string.home_connection_time),
             style = MaterialTheme.typography.labelMedium,
@@ -139,7 +137,7 @@ fun OdinHomeHeroDeck(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Iconic Streisand Squircle Dock + Luminous Circular Power Core
+        // Iconic Squircle Dock + Luminous Circular Power Core
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -214,7 +212,7 @@ fun OdinHomeHeroDeck(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Interactive Status Pill (Streisand-style: tap to test connection latency)
+        // Interactive Status Pill (tap to test connection latency)
         Surface(
             onClick = { onAction(MainAction.TestCurrentServer) },
             shape = CircleShape,
@@ -265,127 +263,69 @@ fun OdinHomeHeroDeck(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
+        val serverSubtitle = when {
+            selectedServerRemarks.isNullOrBlank() -> stringResource(R.string.home_no_server_selected)
+            isRunning -> stringResource(R.string.home_connected_to, selectedServerRemarks)
+            else -> selectedServerRemarks
+        }
         Text(
-            text = selectedServerRemarks?.takeIf { it.isNotBlank() }
-                ?: stringResource(R.string.home_no_server_selected),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
+            text = serverSubtitle,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (isRunning) FontWeight.Medium else FontWeight.Normal
+            ),
+            color = if (isRunning) colors.onSurface else colors.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 12.dp)
+            modifier = Modifier
+                .padding(horizontal = 12.dp)
+                .testTag("hero_server_subtitle")
         )
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Streisand-style Grouped Quick-Access Card (Subscriptions & Routing)
+        // Direct "Tap to Update Subscription" Action Button
         Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            onClick = onUpdateSubscriptionClick,
+            shape = RoundedCornerShape(14.dp),
             color = colors.surfaceContainer,
-            border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.65f))
+            border = BorderStroke(
+                width = 1.dp,
+                color = colors.primary.copy(alpha = 0.4f)
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("hero_update_subscription_button")
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                QuickShortcutRow(
-                    iconRes = R.drawable.ic_subscriptions_24dp,
-                    iconTint = colorOdinBlue,
-                    title = stringResource(R.string.home_quick_subscriptions),
-                    testTag = "quick_card_subscriptions",
-                    onClick = { onNavigate(MainDestination.Subscriptions) }
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 56.dp),
-                    thickness = 0.6.dp,
-                    color = colors.outlineVariant.copy(alpha = 0.6f)
-                )
-                QuickShortcutRow(
-                    iconRes = R.drawable.ic_routing_24dp,
-                    iconTint = colorOdinCyan,
-                    title = stringResource(R.string.home_quick_routing),
-                    testTag = "quick_card_routing",
-                    onClick = { onNavigate(MainDestination.Routing) }
-                )
-            }
-        }
-
-        if (showSortStrip) {
-            Spacer(modifier = Modifier.height(16.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_refresh_24dp),
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.home_sort_by),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.8.sp
+                    text = stringResource(R.string.home_tap_to_update_subscription),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold
                     ),
                     color = colors.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onAction(MainAction.SortByTestResults) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("home_sort_by_button")
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
-        } else {
-            Spacer(modifier = Modifier.height(14.dp))
         }
-    }
-}
 
-@Composable
-private fun QuickShortcutRow(
-    iconRes: Int,
-    iconTint: Color,
-    title: String,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 52.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(iconTint.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-            color = colors.onSurface,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron_right_24dp),
-            contentDescription = null,
-            tint = colors.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.size(20.dp)
-        )
+        Spacer(modifier = Modifier.height(14.dp))
     }
 }

@@ -649,6 +649,8 @@
     <string name="home_nav_settings">Settings</string>
     <string name="home_quick_subscriptions">Subscriptions</string>
     <string name="home_quick_routing">Routing</string>
+    <string name="home_connected_to">Connected to %1$s</string>
+    <string name="home_tap_to_update_subscription">Tap to Update Subscription</string>
     <string name="home_empty_profiles_title">No servers yet</string>
     <string name="home_empty_profiles_hint">Tap + in the top bar to import a subscription or config</string>
 </resources>

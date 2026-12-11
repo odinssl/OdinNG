@@ -313,15 +313,14 @@ fun MainScreen(
                             },
                             onRemoveServer = removeServer,
                             contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
-                            headerContent = { hasServers ->
+                            headerContent = { _ ->
                                 OdinHomeHeroDeck(
                                     connectionDurationText = connectionDurationText,
                                     statusDisplayText = displayText,
                                     selectedServerRemarks = selectedServerRemarks,
                                     isRunning = isRunning,
                                     onAction = onAction,
-                                    onNavigate = onNavigate,
-                                    showSortStrip = hasServers
+                                    onUpdateSubscriptionClick = { showUpdateSubDialog = true }
                                 )
                             }
                         )
@@ -340,8 +339,7 @@ fun MainScreen(
                                 selectedServerRemarks = selectedServerRemarks,
                                 isRunning = isRunning,
                                 onAction = onAction,
-                                onNavigate = onNavigate,
-                                showSortStrip = false
+                                onUpdateSubscriptionClick = { showUpdateSubDialog = true }
                             )
                             EmptyProfilesCard()
                         }

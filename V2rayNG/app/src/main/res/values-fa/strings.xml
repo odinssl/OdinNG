@@ -646,6 +646,8 @@
     <string name="home_nav_settings">تنظیمات</string>
     <string name="home_quick_subscriptions">اشتراک‌ها</string>
     <string name="home_quick_routing">مسیریابی</string>
+    <string name="home_connected_to">متصل به %1$s</string>
+    <string name="home_tap_to_update_subscription">برای به‌روزرسانی اشتراک ضربه بزنید</string>
     <string name="home_empty_profiles_title">هنوز سروری اضافه نشده است</string>
     <string name="home_empty_profiles_hint">برای افزودن اشتراک یا کانفیگ، روی دکمه + در نوار بالا بزنید</string>
 </resources>

@@ -71,7 +71,7 @@ fun ImportMenuContent(onAction: (MainAction) -> Unit) = AppDropdownMenuItems(
 
 @Composable
 fun MoreMenuContent(onSelected: (MainMoreMenuAction) -> Unit) = AppDropdownMenuItems(
-    items = MainMoreMenuAction.entries,
+    items = MainMoreMenuAction.entries.filter { it != MainMoreMenuAction.TestAllRealSpeed },
     labelRes = { it.labelRes },
     onSelected = onSelected
 )
